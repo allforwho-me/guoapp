@@ -51,6 +51,12 @@ class ExploreFeed extends ChangeNotifier {
   Drama? get featured => featuredIn(_tab);
   List<Drama> get items => itemsIn(_tab);
 
+  Iterable<Drama> get loadedItems sync* {
+    for (final feed in _feeds.values) {
+      yield* feed.items;
+    }
+  }
+
   DramaFeed feedOf(CatalogCategory tab) => _feeds[tab.id] ?? _create(tab);
 
   int? rankIn(CatalogCategory tab, Drama drama) => _rankings[tab.id]?[drama.id];

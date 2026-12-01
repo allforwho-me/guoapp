@@ -7,6 +7,7 @@ import '../../drama_feed.dart';
 import '../../explore_feed.dart';
 import '../../local_store.dart';
 import '../../models.dart';
+import '../../tag_filter.dart';
 import '../app_scope.dart';
 import '../cover_blur.dart';
 import '../shell/app_shell.dart';
@@ -24,6 +25,7 @@ import '../widgets/source_bar.dart';
 import '../widgets/status_view.dart';
 import 'explore_hero.dart';
 import 'source_actions.dart';
+import 'tag_filter_bar.dart';
 
 class ExplorePage extends StatefulWidget {
   const ExplorePage({super.key, required this.store});
@@ -46,6 +48,10 @@ class ExplorePageState extends State<ExplorePage> {
   bool _paged = false;
   bool _dragging = false;
   String _shown = '';
+  late final TagFilter _filter = TagFilter(TagFilter.preferenceFile())..load();
+  SourceTags _catalogTags = const SourceTags({});
+  String _tagSource = '';
+  int _tagLoad = 0;
 
   @override
   void didChangeDependencies() {
@@ -59,6 +65,7 @@ class ExplorePageState extends State<ExplorePage> {
     _pager?.dispose();
     _scroll.dispose();
     _search.dispose();
+    _filter.dispose();
     super.dispose();
   }
 
@@ -67,6 +74,25 @@ class ExplorePageState extends State<ExplorePage> {
 
   GlobalKey<PullRefreshState>? get _activeRefresh =>
       _paged ? _pages[_explore?.tab.id]?.refresh : _refreshKey;
+
+  void _syncTags(String sourceId) {
+    if (sourceId == _tagSource) return;
+    _tagSource = sourceId;
+    final generation = ++_tagLoad;
+    _catalogTags = const SourceTags({});
+    unawaited(
+      SourceTags.load(sourceId).then((tags) {
+        if (!mounted || generation != _tagLoad) return;
+        setState(() => _catalogTags = tags);
+      }),
+    );
+  }
+
+  List<String> _previewTags(ExploreFeed explore) {
+    return _catalogTags
+        .merge([for (final drama in explore.loadedItems) ...drama.tags])
+        .names;
+  }
 
   Future<void> refresh() async {
     final scroll = _activeScroll;
@@ -141,7 +167,7 @@ class ExplorePageState extends State<ExplorePage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_explore!, widget.store]),
+    listenable: Listenable.merge([_explore!, widget.store, _filter]),
     builder: (context, _) {
       final explore = _explore!;
       final source = explore.source;
@@ -182,20 +208,34 @@ class ExplorePageState extends State<ExplorePage> {
         FormFactor.pad || FormFactor.window => 24.0,
         FormFactor.television => televisionInset,
       };
-      final tabs = Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: form == FormFactor.phone ? 0 : inset,
-        ),
-        child: CategoryTabs<String>(
-          key: _tabsKey,
-          options: [
-            for (final tab in explore.tabs) ChoiceOption(tab.id, tab.name),
-          ],
-          selected: explore.tab.id,
-          pager: _paged ? _pagerFor(explore) : null,
-          onSelected: _selectTab,
-          onShowAll: _pickCategory,
-        ),
+      _syncTags(source.id);
+      final tagInset = form == FormFactor.phone ? 12.0 : inset;
+      final tabs = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: form == FormFactor.phone ? 0 : inset,
+            ),
+            child: CategoryTabs<String>(
+              key: _tabsKey,
+              options: [
+                for (final tab in explore.tabs) ChoiceOption(tab.id, tab.name),
+              ],
+              selected: explore.tab.id,
+              pager: _paged ? _pagerFor(explore) : null,
+              onSelected: _selectTab,
+              onShowAll: _pickCategory,
+            ),
+          ),
+          TagFilterBar(
+            key: ValueKey(source.id),
+            sourceId: source.id,
+            filter: _filter,
+            tags: _previewTags(explore),
+            inset: tagInset,
+          ),
+        ],
       );
       return Scaffold(
         body: SafeArea(
@@ -448,6 +488,11 @@ class ExplorePageState extends State<ExplorePage> {
     ScrollController controller,
     GlobalKey<PullRefreshState> refreshKey,
   ) {
+    final sourceId = explore.source?.id ?? '';
+    final visible = [
+      for (final drama in items)
+        if (_filter.allows(sourceId, drama)) drama,
+    ];
     final heroSection = hero == null
         ? const SizedBox(key: ValueKey('none'), width: double.infinity)
         : Padding(
@@ -483,9 +528,22 @@ class ExplorePageState extends State<ExplorePage> {
             ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(inset, desktop ? 20 : 16, inset, 0),
-              sliver: DramaSliverGrid(
+              sliver: items.isNotEmpty &&
+                      visible.isEmpty &&
+                      _filter.closedCount(sourceId) > 0
+                  ? SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: StatusView(
+                        title: '这些标签已关闭',
+                        message: '打开要看的标签，或点全选恢复全部内容',
+                        icon: Icons.filter_alt_off_rounded,
+                        action: '全选',
+                        onAction: () => _filter.selectAll(sourceId),
+                      ),
+                    )
+                  : DramaSliverGrid(
                 width: constraints.maxWidth - inset * 2,
-                items: items,
+                items: visible,
                 rankOf: (drama) => explore.rankIn(tab, drama),
                 autofocus:
                     television && hero == null && ShellForeground.of(context),
@@ -544,26 +602,30 @@ class ExplorePageState extends State<ExplorePage> {
   }
 
   Widget? _hero(ExploreFeed explore, CatalogCategory tab) {
+    final sourceId = explore.source?.id ?? '';
     if (explore.resumeIn(tab) case final entry?) {
       final drama = entry.drama;
-      final total = drama.episodes;
-      final next = entry.finished && entry.episode < total
-          ? entry.episode + 1
-          : entry.episode;
-      return ExploreHero(
-        key: ValueKey(('resume', drama.id)),
-        drama: drama,
-        kicker: '继续观看',
-        meta: total > 0
-            ? '看到第 ${entry.episode} 集 · 共 $total 集'
-            : '看到第 ${entry.episode} 集',
-        progress: total > 0 ? entry.episode / total : null,
-        action: '继续第 $next 集',
-        onPlay: () => _open(drama, autoplay: true),
-        onDetail: () => _open(drama),
-      );
+      if (_filter.allows(sourceId, drama)) {
+        final total = drama.episodes;
+        final next = entry.finished && entry.episode < total
+            ? entry.episode + 1
+            : entry.episode;
+        return ExploreHero(
+          key: ValueKey(('resume', drama.id)),
+          drama: drama,
+          kicker: '继续观看',
+          meta: total > 0
+              ? '看到第 ${entry.episode} 集 · 共 $total 集'
+              : '看到第 ${entry.episode} 集',
+          progress: total > 0 ? entry.episode / total : null,
+          action: '继续第 $next 集',
+          onPlay: () => _open(drama, autoplay: true),
+          onDetail: () => _open(drama),
+        );
+      }
     }
     if (explore.featuredIn(tab) case final drama?) {
+      if (!_filter.allows(sourceId, drama)) return null;
       return ExploreHero(
         key: ValueKey(('featured', drama.id)),
         drama: drama,

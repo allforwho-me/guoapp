@@ -6,7 +6,6 @@
 
 Flutter 多端独立影视应用，手机、平板、电脑和电视分别适配
 
-[![Release](https://img.shields.io/github/v/release/Xanerix/guoapp?style=flat-square&color=3d4656)](../../releases)
 [![License](https://img.shields.io/badge/license-GPL--3.0-3d4656?style=flat-square)](LICENSE)
 ![Flutter](https://img.shields.io/badge/Flutter-3.47.9-02569B?style=flat-square&logo=flutter&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS-8fa3bc?style=flat-square)
@@ -17,7 +16,9 @@ Flutter 多端独立影视应用，手机、平板、电脑和电视分别适配
 
 ---
 
-本项目改编自 [fish2018](https://github.com/fish2018) 的源码。安装包内置红果站源，其余站源以模块形式在 **我的 › 模块** 安装，操作见 [使用说明](#使用说明)。
+本修改版基于 [Xanerix/guoapp](https://github.com/Xanerix/guoapp)（2026-12-01 修改），上游改编自 [fish2018](https://github.com/fish2018)。修改内容包括发现页标签筛选和独立的漫画阅读页。本修改版仍以 [GNU GPL v3.0](LICENSE) 发布，不是原作者的新版本。
+
+安装包只内置红果。其余站源不在本仓库里，通过应用里的 **我的 › 模块 › 在线仓库** 从 GitHub 模块索引下载，操作见 [使用说明](#使用说明)。
 
 > [!WARNING]
 > 项目处于开发阶段，不对用户数据做担保，数据可能在版本更新时丢失。
