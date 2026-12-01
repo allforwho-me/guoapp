@@ -395,6 +395,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return map[string]any{"items": items}, err
 	case "moduleIndex":
 		return engine.moduleStore(ctx)
+	case "comicInvoke":
+		return engine.comicInvoke(ctx, input)
 	case "prepareModule":
 		return engine.prepareModule(ctx, input.File, input.URL, input.Source, input.Bundled)
 	case "installModule":
@@ -676,4 +678,44 @@ func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput
 		}
 	}
 	return engine.nativeOpenPlayback(ctx, choice)
+}
+
+func (engine *nativeEngine) comicInvoke(ctx context.Context, input nativeInput) (any, error) {
+	id := strings.TrimSpace(input.Source)
+	if id == "" {
+		id = "jmcomic"
+	}
+	provider, ok := engine.downloader.provider(id)
+	if !ok {
+		return nil, errors.New("还没有安装禁漫天堂")
+	}
+	script, ok := provider.(*jsProvider)
+	if !ok {
+		return nil, errors.New("还没有安装禁漫天堂")
+	}
+	var result map[string]any
+	var err error
+	switch input.Command {
+	case "ping":
+		err = script.call(ctx, "ping", &result)
+	case "search":
+		page := input.Page
+		if page < 1 {
+			page = 1
+		}
+		err = script.call(ctx, "comicSearch", &result, page, input.Query, input.Category)
+	case "album":
+		err = script.call(ctx, "comicAlbum", &result, input.Query)
+	case "chapter":
+		err = script.call(ctx, "comicChapter", &result, input.Query, input.Category)
+	default:
+		return nil, errors.New("不认识的漫画操作")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
+		result = map[string]any{}
+	}
+	return result, nil
 }

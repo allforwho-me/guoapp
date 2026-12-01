@@ -31,6 +31,7 @@ class _ComicPageState extends State<ComicPage> {
   var _loading = true;
   var _more = false;
   var _failed = false;
+  var _missing = false;
   String? _message;
   List<ComicProgress> _recent = const [];
   var _opening = false;
@@ -46,12 +47,27 @@ class _ComicPageState extends State<ComicPage> {
 
   Future<void> _start(AppRepository repository) async {
     final store = await ComicStore.open();
-    final source = await store.source();
     final settings = await repository.resourceSettings();
     final proxy = await ComicProxy.resolve(settings);
     if (!mounted) return;
-    final client = JmClient(store: store, source: source, proxy: proxy);
-    setState(() => _client = client);
+    try {
+      await repository.comicInvoke('ping');
+    } on AppFailure catch (error) {
+      if (!mounted) return;
+      final missing = error.message.contains('还没有安装');
+      setState(() {
+        _missing = missing;
+        _failed = !missing;
+        _loading = false;
+      });
+      return;
+    }
+    if (!mounted) return;
+    final client = JmClient(store: store, repository: repository, proxy: proxy);
+    setState(() {
+      _client = client;
+      _missing = false;
+    });
     await _reload();
   }
 
@@ -177,17 +193,45 @@ class _ComicPageState extends State<ComicPage> {
 
   Widget _body() {
     final client = _client;
-    if (client == null || (_loading && _books.isEmpty && _message == null)) {
-      return const StatusView.loading(title: '正在连接漫画站');
+    if (_missing) {
+      return StatusView(
+        icon: Icons.download_rounded,
+        title: '还没有安装禁漫天堂',
+        message: '到我的 › 模块 › 在线仓库下载后再打开。',
+        action: '重新检查',
+        onAction: () {
+          setState(() {
+            _missing = false;
+            _failed = false;
+            _loading = true;
+            _opening = true;
+          });
+          unawaited(_start(AppScope.of(context).repository));
+        },
+      );
     }
     if (_failed && _books.isEmpty) {
       return StatusView(
         icon: Icons.cloud_off_rounded,
         title: '漫画站暂时连不上',
-        message: '可用地址写在用户数据的 comic/source.json，改成还能打开的域名后再刷新。',
+        message: '过一会儿再试。',
         action: '重试',
-        onAction: _reload,
+        onAction: () {
+          if (client == null) {
+            setState(() {
+              _failed = false;
+              _loading = true;
+              _opening = true;
+            });
+            unawaited(_start(AppScope.of(context).repository));
+            return;
+          }
+          unawaited(_reload());
+        },
       );
+    }
+    if (client == null || (_loading && _books.isEmpty && _message == null)) {
+      return const StatusView.loading(title: '正在连接漫画站');
     }
     if (_message != null && _books.isEmpty) {
       return StatusView(icon: Icons.block_rounded, title: _message!);

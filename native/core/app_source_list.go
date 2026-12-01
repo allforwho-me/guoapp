@@ -23,6 +23,9 @@ func (engine *nativeEngine) sourceList() []nativeSourceInfo {
 	registered := registeredDescriptors()
 	list := make([]nativeSourceInfo, 0, len(registered))
 	for _, descriptor := range registered {
+		if descriptor.Kind == "comic" {
+			continue
+		}
 		id := descriptor.ID
 		p, ok := engine.downloader.provider(id)
 		if !ok {

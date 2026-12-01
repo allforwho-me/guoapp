@@ -207,6 +207,13 @@ func (p *jsProvider) hostUtilities(instance *jsInstance) map[string]any {
 			cipher.NewCBCDecrypter(block, vector).CryptBlocks(sealed, sealed)
 			return bytesValue(sealed), nil
 		},
+		"aesEcbDecrypt": func(key, data goja.Value) (goja.Value, error) {
+			plain, err := aesEcbDecrypt(bytesOf(key), bytesOf(data))
+			if err != nil {
+				return nil, err
+			}
+			return bytesValue(plain), nil
+		},
 		"gzip": func(data goja.Value) (goja.Value, error) {
 			var packed bytes.Buffer
 			writer := gzip.NewWriter(&packed)
@@ -456,4 +463,29 @@ func moduleHTMLTree(node *html.Node) jsHTMLNode {
 		}
 	}
 	return converted
+}
+
+func aesEcbDecrypt(key, data []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, errors.New("密钥长度无效")
+	}
+	size := block.BlockSize()
+	if len(data) == 0 || len(data)%size != 0 {
+		return nil, errors.New("密文长度无效")
+	}
+	plain := make([]byte, len(data))
+	for offset := 0; offset < len(data); offset += size {
+		block.Decrypt(plain[offset:offset+size], data[offset:offset+size])
+	}
+	pad := int(plain[len(plain)-1])
+	if pad == 0 || pad > size || pad > len(plain) {
+		return nil, errors.New("填充无效")
+	}
+	for i := 0; i < pad; i++ {
+		if plain[len(plain)-1-i] != byte(pad) {
+			return nil, errors.New("填充无效")
+		}
+	}
+	return plain[:len(plain)-pad], nil
 }

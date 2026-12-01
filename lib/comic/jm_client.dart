@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:encrypt/encrypt.dart' as enc;
 
+import '../core_bridge.dart';
 import '../resource_settings.dart';
 import 'blocklist.dart';
 import 'comic_store.dart';
@@ -126,10 +126,9 @@ class ComicProxy {
 class JmClient {
   JmClient({
     required this.store,
-    required ComicSourceFile source,
+    required this.repository,
     ComicProxy? proxy,
-  }) : _api = [...source.api],
-       _image = [...source.image] {
+  }) {
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 12);
     client.findProxy = (uri) {
@@ -146,25 +145,16 @@ class JmClient {
   }
 
   final ComicStore store;
-  final List<String> _api;
-  final List<String> _image;
-  final Map<String, String> _cookies = {};
-  final Map<String, int> _scramble = {};
+  final AppRepository repository;
+  final List<String> _image = [];
+  String _cookie = '';
+  String _referer = '';
+  String _userAgent =
+      'Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) '
+      'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
+      'Chrome/91.0.4472.114 Safari/537.36';
+  String _requestedWith = 'com.JMComic3.app';
   late final HttpClient _http;
-  var _ready = false;
-
-  static const _version = '2.1.13';
-  static const _tokenSecret = '185Hcomic3PAPP7R';
-  static const _contentSecret = '18comicAPPContent';
-  static const _domainSecret = 'diosfjckwpqpdfjkvnqQjsik';
-  static const _domainLists = [
-    'https://rup4a04-c01.tos-ap-southeast-1.bytepluses.com/newsvr-2025.txt',
-    'https://rup4a04-c02.tos-cn-hongkong.bytepluses.com/newsvr-2025.txt',
-    'https://rup4a04-c03.tos-cn-beijing.bytepluses.com.cn/newsvr-2025.txt',
-  ];
-
-  String get _imageHost =>
-      _image.isEmpty ? ComicSourceFile.fallbackImage.first : _image.first;
 
   Future<List<ComicBook>> search(
     String query,
@@ -172,59 +162,50 @@ class JmClient {
     String order = 'mr',
   }) async {
     if (comicBlocked([query])) throw const ComicBlocked();
-    await _prepare();
-    final data = query.isEmpty
-        ? await _apiGet('/categories/filter', {
-            'page': '$page',
-            'order': '',
-            'c': '0',
-            'o': order,
-          })
-        : await _apiGet('/search', {
-            'main_tag': '0',
-            'search_query': query,
-            'page': '$page',
-            'o': order,
-            't': 'a',
-          });
-    final redirect = data['redirect_aid']?.toString();
-    if (redirect != null && redirect.isNotEmpty && redirect != '0') {
+    final data = await repository.comicInvoke(
+      'search',
+      page: page,
+      query: query,
+      category: order,
+    );
+    _remember(data);
+    final redirect = data['redirect']?.toString() ?? '';
+    if (redirect.isNotEmpty && redirect != '0') {
       final book = await album(redirect);
       return book.blocked ? const [] : [book];
     }
-    return _books(data['content']);
+    return _books(data['items']);
   }
 
-  Future<ComicBook> album(String id, {bool redirect = true}) async {
-    await _prepare();
-    final data = await _apiGet('/album', {'id': id});
-    final series = data['series_id']?.toString() ?? '';
-    if (redirect && series.isNotEmpty && series != '0' && series != id) {
-      return album(series, redirect: false);
-    }
-    final book = _book(data, chapters: _chapters(data['series']));
+  Future<ComicBook> album(String id) async {
+    final data = await repository.comicInvoke('album', query: id);
+    _remember(data);
+    final book = _book(data['book']);
     if (book.blocked) throw const ComicBlocked();
     return book;
   }
 
   Future<ComicChapter> chapter(String id, {required String albumId}) async {
-    await _prepare();
-    final data = await _apiGet('/chapter', {'id': id});
-    final tags = _texts(data['tags']);
-    final title = data['name']?.toString() ?? '';
+    final data = await repository.comicInvoke(
+      'chapter',
+      query: id,
+      category: albumId,
+    );
+    _remember(data);
+    final raw = data['chapter'];
+    if (raw is! Map) throw const FormatException('章节没有内容');
+    final row = Map<String, dynamic>.from(raw);
+    final title = row['title']?.toString() ?? '';
+    final tags = _texts(row['tags']);
     if (comicBlocked([title, ...tags])) throw const ComicBlocked();
-    final owner = data['series_id']?.toString();
-    final resolvedAlbum = owner != null && owner.isNotEmpty && owner != '0'
-        ? owner
-        : albumId;
-    final files = _fileNames(data['images']);
     return ComicChapter(
-      id: id,
-      albumId: resolvedAlbum,
+      id: row['id']?.toString() ?? id,
+      albumId: row['albumId']?.toString() ?? albumId,
       title: title,
-      scrambleId: await _scrambleId(id, resolvedAlbum),
+      scrambleId: int.tryParse(row['scrambleId']?.toString() ?? '') ?? 220980,
       pages: [
-        for (final file in files) 'https://$_imageHost/media/photos/$id/$file',
+        for (final item in row['pages'] as List? ?? const [])
+          if (item.toString().isNotEmpty) item.toString(),
       ],
     );
   }
@@ -237,13 +218,14 @@ class JmClient {
     final cached = await _readCache(url);
     if (cached != null) return cached;
     final bytes = await _bytes(url);
-    final stem = comicFileStem(url);
-    final segments = comicSegmentCount(
-      scrambleId: scrambleId,
-      albumId: albumId,
-      fileStem: stem,
+    final image = descrambleComic(
+      bytes,
+      comicSegmentCount(
+        scrambleId: scrambleId,
+        albumId: albumId,
+        fileStem: comicFileStem(url),
+      ),
     );
-    final image = descrambleComic(bytes, segments);
     await _writeCache(url, image);
     return image;
   }
@@ -258,181 +240,72 @@ class JmClient {
 
   void close() => _http.close(force: true);
 
-  Future<void> _prepare() async {
-    if (_ready) return;
-    await _refreshDomains();
-    try {
-      final data = await _apiGet('/setting', const {});
-      final host = _hostOf(data['img_host']?.toString() ?? '');
-      if (host != null && host.isNotEmpty) {
-        _image
-          ..remove(host)
-          ..insert(0, host);
-        await store.saveSource(ComicSourceFile(api: _api, image: _image));
-      }
-    } catch (_) {}
-    _ready = true;
-  }
-
-  Future<void> _refreshDomains() async {
-    for (final url in _domainLists) {
-      try {
-        final text = await _text(Uri.parse(url), token: false);
-        final data = jsonDecode(_decrypt(text.trimLeft(), '', _domainSecret));
-        final servers = data is Map ? data['Server'] : null;
-        if (servers is! List || servers.isEmpty) continue;
-        final hosts = [
-          for (final item in servers) ?_hostOf(item.toString()),
-        ];
-        if (hosts.isEmpty) continue;
-        final preferred = _api.isNotEmpty ? _api.first : null;
-        if (preferred != null && hosts.remove(preferred)) {
-          hosts.insert(0, preferred);
-        }
-        _api
-          ..clear()
-          ..addAll(hosts);
-        await store.saveSource(ComicSourceFile(api: _api, image: _image));
-        return;
-      } catch (_) {}
+  void _remember(Map<String, dynamic> data) {
+    final hosts = data['imageHosts'];
+    if (hosts is List && hosts.isNotEmpty) {
+      _image
+        ..clear()
+        ..addAll([
+          for (final item in hosts)
+            if (item.toString().isNotEmpty) item.toString(),
+        ]);
     }
+    final headers = data['headers'];
+    if (headers is! Map) return;
+    final row = Map<String, dynamic>.from(headers);
+    final cookie = row['cookie']?.toString() ?? '';
+    final referer = row['referer']?.toString() ?? '';
+    final agent = row['userAgent']?.toString() ?? '';
+    final requested = row['requestedWith']?.toString() ?? '';
+    if (cookie.isNotEmpty) _cookie = cookie;
+    if (referer.isNotEmpty) _referer = referer;
+    if (agent.isNotEmpty) _userAgent = agent;
+    if (requested.isNotEmpty) _requestedWith = requested;
   }
 
-  Future<Map<String, dynamic>> _apiGet(
-    String path,
-    Map<String, String> query,
-  ) async {
-    Object? last;
-    Map<String, dynamic>? thin;
-    for (final host in List<String>.of(_api)) {
-      try {
-        final decoded = await _apiGetHost(host, path, query);
-        if (!_thin(path, decoded)) {
-          await _promote(host);
-          return decoded;
-        }
-        thin ??= decoded;
-      } catch (error) {
-        last = error;
-      }
-    }
-    if (thin != null) return thin;
-    throw last ?? StateError('漫画站没有响应');
-  }
-
-  bool _thin(String path, Map<String, dynamic> data) {
-    if (path != '/chapter') return false;
-    return _fileNames(data['images']).isEmpty;
-  }
-
-  List<String> _fileNames(Object? images) {
-    final raw = images is List
-        ? images.map((item) => item.toString())
-        : images is String
-        ? images.split(RegExp(r'[\s,]+'))
-        : const <String>[];
+  List<ComicBook> _books(Object? value) {
+    if (value is! List) return const [];
     return [
-      for (final item in raw)
-        if (item.trim().isNotEmpty) item.trim(),
-    ];
+      for (final item in value)
+        if (item is Map) _book(Map<String, dynamic>.from(item)),
+    ].where((book) => book.id.isNotEmpty && !book.blocked).toList();
   }
 
-  Future<void> _promote(String host) async {
-    if (_api.isEmpty || _api.first == host) return;
-    _api
-      ..remove(host)
-      ..insert(0, host);
-    await store.saveSource(ComicSourceFile(api: _api, image: _image));
-  }
-
-  Future<Map<String, dynamic>> _apiGetHost(
-    String host,
-    String path,
-    Map<String, String> query,
-  ) async {
-    final secret = path == '/chapter_view_template'
-        ? _contentSecret
-        : _tokenSecret;
-    final stamp = '${DateTime.now().millisecondsSinceEpoch ~/ 1000}';
-    final token = md5.convert(utf8.encode('$stamp$secret')).toString();
-    final uri = Uri.https(host, path, query);
-    final body = await _text(
-      uri,
-      headers: {'token': token, 'tokenparam': '$stamp,$_version'},
+  ComicBook _book(Object? value) {
+    final data = value is Map
+        ? Map<String, dynamic>.from(value)
+        : const <String, dynamic>{};
+    return ComicBook(
+      id: data['id']?.toString() ?? '',
+      title: data['title']?.toString() ?? '',
+      author: data['author']?.toString() ?? '',
+      tags: _texts(data['tags']),
+      cover: data['cover']?.toString() ?? '',
+      chapters: [
+        for (final item in data['chapters'] as List? ?? const [])
+          if (item is Map)
+            ComicChapterLink(
+              id: item['id']?.toString() ?? '',
+              title: item['title']?.toString() ?? '',
+              sort: int.tryParse(item['sort']?.toString() ?? '') ?? 0,
+            ),
+      ].where((item) => item.id.isNotEmpty && !comicBlocked([item.title])).toList(),
     );
-    if (path == '/chapter_view_template') return {'text': body};
-    final raw = jsonDecode(body);
-    if (raw is! Map) throw const FormatException('响应不是对象');
-    final data = raw['data'];
-    if (data is String && data.isNotEmpty) {
-      final decoded = jsonDecode(_decrypt(data, stamp, _tokenSecret));
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    }
-    if (data is Map) return Map<String, dynamic>.from(data);
-    throw const FormatException('响应没有内容');
   }
 
-  Future<int> _scrambleId(String chapterId, String albumId) async {
-    final cached = _scramble[albumId] ?? _scramble[chapterId];
-    if (cached != null) return cached;
-    var value = 220980;
-    try {
-      final data = await _apiGet('/chapter_view_template', {
-        'id': chapterId,
-        'mode': 'vertical',
-        'page': '0',
-        'app_img_shunt': '1',
-        'express': 'off',
-        'v': '${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
-      });
-      final match = RegExp(
-        r'scramble_id\s*=\s*(\d+)',
-      ).firstMatch(data['text']?.toString() ?? '');
-      value = int.tryParse(match?.group(1) ?? '') ?? value;
-    } catch (_) {}
-    _scramble[chapterId] = value;
-    _scramble[albumId] = value;
-    return value;
-  }
-
-  Future<String> _text(
-    Uri uri, {
-    Map<String, String> headers = const {},
-    bool token = true,
-  }) async {
-    final request = await _http.getUrl(uri);
-    request.headers.set(
-      HttpHeaders.userAgentHeader,
-      'Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) '
-      'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
-      'Chrome/91.0.4472.114 Safari/537.36',
-    );
-    request.headers.set('Accept-Language', 'zh-CN,zh;q=0.9');
-    if (token) {
-      request.headers.set(
-        HttpHeaders.refererHeader,
-        'https://${_api.isEmpty ? '18comic.vip' : _api.first}/',
-      );
+  List<String> _texts(Object? value) {
+    if (value is List) {
+      return [
+        for (final item in value) item.toString().trim(),
+      ].where((item) => item.isNotEmpty).toList();
     }
-    for (final entry in headers.entries) {
-      request.headers.set(entry.key, entry.value);
-    }
-    if (_cookies.isNotEmpty) {
-      request.headers.set(
-        HttpHeaders.cookieHeader,
-        _cookies.entries.map((entry) => '${entry.key}=${entry.value}').join('; '),
-      );
-    }
-    final response = await request.close().timeout(const Duration(seconds: 20));
-    _keepCookies(response);
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in response) {
-      builder.add(chunk);
-    }
-    if (response.statusCode != 200) {
-      throw HttpException('HTTP ${response.statusCode}', uri: uri);
-    }
-    return utf8.decode(builder.takeBytes(), allowMalformed: true);
+    if (value == null) return const [];
+    return value
+        .toString()
+        .split(RegExp(r'[\s,，]+'))
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
   }
 
   Future<Uint8List> _bytes(String url) async {
@@ -448,23 +321,17 @@ class JmClient {
         final target = uri.replace(host: host);
         final request = await _http.getUrl(target);
         request.headers.set(HttpHeaders.acceptHeader, 'image/*,*/*;q=0.8');
-        request.headers.set('X-Requested-With', 'com.JMComic3.app');
-        request.headers.set(
-          HttpHeaders.refererHeader,
-          'https://${_api.isEmpty ? host : _api.first}/',
-        );
-        if (_cookies.isNotEmpty) {
-          request.headers.set(
-            HttpHeaders.cookieHeader,
-            _cookies.entries
-                .map((entry) => '${entry.key}=${entry.value}')
-                .join('; '),
-          );
+        request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
+        request.headers.set('X-Requested-With', _requestedWith);
+        if (_referer.isNotEmpty) {
+          request.headers.set(HttpHeaders.refererHeader, _referer);
+        }
+        if (_cookie.isNotEmpty) {
+          request.headers.set(HttpHeaders.cookieHeader, _cookie);
         }
         final response = await request.close().timeout(
           const Duration(seconds: 25),
         );
-        _keepCookies(response);
         if (response.statusCode != 200) {
           await response.drain<void>();
           throw HttpException('HTTP ${response.statusCode}', uri: target);
@@ -479,100 +346,6 @@ class JmClient {
       }
     }
     throw last ?? StateError('图片没有响应');
-  }
-
-  void _keepCookies(HttpClientResponse response) {
-    for (final cookie in response.cookies) {
-      if (cookie.name.isEmpty) continue;
-      _cookies[cookie.name] = cookie.value;
-    }
-  }
-
-  String _decrypt(String data, String stamp, String secret) {
-    var text = data;
-    while (text.isNotEmpty && text.codeUnitAt(0) > 127) {
-      text = text.substring(1);
-    }
-    final key = enc.Key.fromUtf8(
-      md5.convert(utf8.encode('$stamp$secret')).toString(),
-    );
-    final tool = enc.Encrypter(enc.AES(key, mode: enc.AESMode.ecb));
-    return tool.decrypt(enc.Encrypted(base64.decode(text)));
-  }
-
-  List<ComicBook> _books(Object? value) {
-    if (value is! List) return const [];
-    return [
-      for (final item in value)
-        if (item is Map) _book(Map<String, dynamic>.from(item)),
-    ].where((book) => book.id.isNotEmpty && !book.blocked).toList();
-  }
-
-  ComicBook _book(
-    Map<String, dynamic> data, {
-    List<ComicChapterLink> chapters = const [],
-  }) {
-    final id = data['id']?.toString() ?? '';
-    return ComicBook(
-      id: id,
-      title: data['name']?.toString() ?? '',
-      author: _texts(data['author']).join(' '),
-      tags: [
-        ..._texts(data['tags']),
-        ..._texts(data['category'] is Map ? data['category']['title'] : null),
-        ..._texts(
-          data['category_sub'] is Map ? data['category_sub']['title'] : null,
-        ),
-      ],
-      cover: 'https://$_imageHost/media/albums/${id}_3x4.jpg',
-      chapters: chapters,
-    );
-  }
-
-  List<ComicChapterLink> _chapters(Object? value) {
-    if (value is! List || value.isEmpty) return const [];
-    final links = [
-      for (final item in value)
-        if (item is Map)
-          ComicChapterLink(
-            id: item['id']?.toString() ?? '',
-            title: _chapterTitle(item),
-            sort: int.tryParse(item['sort']?.toString() ?? '') ?? 0,
-          ),
-    ].where((item) => item.id.isNotEmpty && !comicBlocked([item.title])).toList();
-    links.sort((a, b) {
-      final order = a.sort.compareTo(b.sort);
-      return order == 0 ? a.id.compareTo(b.id) : order;
-    });
-    return links;
-  }
-
-  String _chapterTitle(Map item) {
-    final name = item['name']?.toString().trim() ?? '';
-    if (name.isNotEmpty) return name;
-    final sort = int.tryParse(item['sort']?.toString() ?? '') ?? 0;
-    return sort > 0 ? '第$sort话' : '未命名章节';
-  }
-
-  List<String> _texts(Object? value) {
-    if (value == null) return const [];
-    if (value is List) {
-      return [for (final item in value) item.toString().trim()].where((item) => item.isNotEmpty).toList();
-    }
-    return value
-        .toString()
-        .split(RegExp(r'[\s,，]+'))
-        .map((item) => item.trim())
-        .where((item) => item.isNotEmpty)
-        .toList();
-  }
-
-  String? _hostOf(String value) {
-    final text = value.trim();
-    if (text.isEmpty) return null;
-    final uri = Uri.tryParse(text.contains('://') ? text : 'https://$text');
-    final host = uri?.host ?? '';
-    return host.isEmpty ? null : host;
   }
 
   Future<Uint8List?> _readCache(String url) async {

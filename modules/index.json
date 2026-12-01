@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "modules": [
+    {
+      "id": "jmcomic",
+      "name": "禁漫天堂",
+      "version": "1.0.0",
+      "description": "漫画阅读页使用的站源，安装后在漫画页打开。",
+      "api": 1,
+      "adult": true,
+      "repo": "allforwho-me/guoapp",
+      "tag": "v1.0.0",
+      "dir": "modules/jmcomic",
+      "sha256": {
+        "manifest.json": "8a3327d253c37ee6a5e1b8824fbb431fe7d43e0d8557d545931d6cadfcf53e6c",
+        "main.js": "bb7c272b85fc268fcf7ddf882975dd5047d5db2e0253421d54b12c4f7942e5b1"
+      }
+    }
+  ]
+}

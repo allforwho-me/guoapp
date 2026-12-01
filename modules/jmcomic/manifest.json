@@ -1,0 +1,20 @@
+{
+  "id": "jmcomic",
+  "name": "禁漫天堂",
+  "version": "1.0.0",
+  "description": "漫画阅读页使用的站源，安装后在漫画页打开。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "kind": "comic",
+  "allowEmptyCatalog": true,
+  "hosts": [
+    "www.cdnhjk.net",
+    "www.cdngwc.cc",
+    "www.cdngwc.net",
+    "www.cdngwc.club",
+    "rup4a04-c01.tos-ap-southeast-1.bytepluses.com",
+    "rup4a04-c02.tos-cn-hongkong.bytepluses.com",
+    "rup4a04-c03.tos-cn-beijing.bytepluses.com.cn"
+  ]
+}

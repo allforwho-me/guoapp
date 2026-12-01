@@ -58,10 +58,13 @@ func TestModuleIndexInstallFallsBackAndVerifies(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	addresses, patterns := moduleIndexAddresses, moduleFileAddresses
+	addresses, patterns, extra := moduleIndexAddresses, moduleFileAddresses, moduleExtraIndexAddresses
 	moduleIndexAddresses = []string{server.URL + "/broken/index.json", server.URL + "/index.json"}
 	moduleFileAddresses = []string{server.URL + "/stale/%s/%s/%s", server.URL + "/files/%s/%s/%s"}
-	t.Cleanup(func() { moduleIndexAddresses, moduleFileAddresses = addresses, patterns })
+	moduleExtraIndexAddresses = nil
+	t.Cleanup(func() {
+		moduleIndexAddresses, moduleFileAddresses, moduleExtraIndexAddresses = addresses, patterns, extra
+	})
 
 	engine := &nativeEngine{downloader: &Downloader{cfg: Config{dataDir: t.TempDir()}, client: server.Client()}, cacheDirectory: t.TempDir()}
 	ctx := context.Background()

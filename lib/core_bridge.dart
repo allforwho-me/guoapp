@@ -175,6 +175,13 @@ abstract class AppRepository {
   bool get supportsSourceManagement => false;
   Future<List<SourceModule>> modules() async => const [];
   Future<ModuleStore> moduleIndex() async => throw AppFailure('当前环境不支持模块商店');
+  Future<Map<String, dynamic>> comicInvoke(
+    String command, {
+    int page = 1,
+    String query = '',
+    String category = '',
+    String source = 'jmcomic',
+  }) async => throw AppFailure('当前环境不支持漫画');
   Future<SourceModule> prepareModule({
     String file = '',
     String url = '',
@@ -863,6 +870,24 @@ class NativeRepository extends AppRepository {
       for (final row in result['items'] as List? ?? const [])
         SourceModule.fromJson(Map<String, dynamic>.from(row as Map)),
     ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> comicInvoke(
+    String command, {
+    int page = 1,
+    String query = '',
+    String category = '',
+    String source = 'jmcomic',
+  }) {
+    return _call({
+      'action': 'comicInvoke',
+      'command': command,
+      'source': source,
+      'page': page,
+      'query': query,
+      'category': category,
+    });
   }
 
   @override

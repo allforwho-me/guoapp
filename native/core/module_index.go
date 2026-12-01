@@ -21,6 +21,10 @@ const (
 )
 
 var (
+	moduleExtraIndexAddresses = []string{
+		"https://raw.githubusercontent.com/allforwho-me/guoapp/main/modules/index.json",
+		"https://cdn.jsdelivr.net/gh/allforwho-me/guoapp@main/modules/index.json",
+	}
 	moduleIndexAddresses = []string{
 		"https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
 		"https://cdn.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
@@ -57,9 +61,13 @@ type moduleIndexEntry struct {
 	Tag         string            `json:"tag"`
 	SHA256      map[string]string `json:"sha256"`
 	Bundled     bool              `json:"bundled,omitempty"`
+	Dir         string            `json:"dir,omitempty"`
 }
 
 func (entry moduleIndexEntry) usable() bool {
+	if strings.Contains(entry.Dir, "..") || strings.Contains(entry.Dir, "\\") || strings.Contains(entry.Dir, ":") {
+		return false
+	}
 	return entry.API == moduleAPIVersion && moduleIDPattern.MatchString(entry.ID) && strings.TrimSpace(entry.Name) != "" &&
 		moduleIndexRepo.MatchString(entry.Repo) && moduleIndexTag.MatchString(entry.Tag) &&
 		moduleIndexHash.MatchString(entry.SHA256[moduleManifest]) && moduleIndexHash.MatchString(entry.SHA256[moduleEntry])
@@ -86,8 +94,30 @@ func parseModuleIndex(raw []byte) ([]moduleIndexEntry, error) {
 }
 
 func (engine *nativeEngine) moduleIndex(ctx context.Context) ([]moduleIndexEntry, int, error) {
+	entries, mirror, err := engine.fetchModuleIndex(ctx, moduleIndexAddresses)
+	extra, _, extraErr := engine.fetchModuleIndex(ctx, moduleExtraIndexAddresses)
+	if err != nil && extraErr != nil {
+		return nil, 0, err
+	}
+	return mergeModuleEntries(extra, entries), mirror, nil
+}
+
+func mergeModuleEntries(first, second []moduleIndexEntry) []moduleIndexEntry {
+	seen := map[string]bool{}
+	out := make([]moduleIndexEntry, 0, len(first)+len(second))
+	for _, entry := range append(first, second...) {
+		if entry.ID == "" || seen[entry.ID] {
+			continue
+		}
+		seen[entry.ID] = true
+		out = append(out, entry)
+	}
+	return out
+}
+
+func (engine *nativeEngine) fetchModuleIndex(ctx context.Context, addresses []string) ([]moduleIndexEntry, int, error) {
 	var failures []string
-	for mirror, address := range moduleIndexAddresses {
+	for mirror, address := range addresses {
 		raw, err := engine.fetchModuleResource(ctx, address, moduleIndexBytes)
 		if err == nil {
 			var entries []moduleIndexEntry
@@ -147,7 +177,11 @@ func (engine *nativeEngine) fetchIndexedFile(ctx context.Context, entry moduleIn
 	var failures []string
 	for offset := range moduleFileAddresses {
 		pattern := moduleFileAddresses[(mirror+offset)%len(moduleFileAddresses)]
-		data, err := engine.fetchModuleResource(ctx, fmt.Sprintf(pattern, entry.Repo, entry.Tag, name), limit)
+		file := name
+		if dir := strings.Trim(entry.Dir, "/"); dir != "" {
+			file = dir + "/" + name
+		}
+		data, err := engine.fetchModuleResource(ctx, fmt.Sprintf(pattern, entry.Repo, entry.Tag, file), limit)
 		if err == nil {
 			sum := sha256.Sum256(data)
 			if hex.EncodeToString(sum[:]) == entry.SHA256[name] {
