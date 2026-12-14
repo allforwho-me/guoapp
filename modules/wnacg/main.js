@@ -182,20 +182,24 @@ function aid(href) {
 function images(html) {
   const found = [];
   const seen = {};
-  const pattern = /(?:https?:)?\/\/[^"'\\\s>]+\.(?:jpg|jpeg|png|webp|gif)/gi;
+  const text = String(html || "").replace(/\\\//g, "/");
+  const pattern = /(?:https?:)?\/\/[^"'\\\s<>]+\.(?:jpe?g|png|webp|gif)(?:\?[^"'\\\s<>]+)?/gi;
   let matched;
-  while ((matched = pattern.exec(String(html || "")))) {
+  while ((matched = pattern.exec(text))) {
     let url = matched[0];
     if (url.indexOf("//") === 0) url = "https:" + url;
-    if (seen[url] || url.indexOf("logo") >= 0 || url.indexOf("icon") >= 0) continue;
+    if (seen[url] || !pageImage(url)) continue;
     seen[url] = true;
     found.push(url);
   }
-  const full = [];
-  for (let i = 0; i < found.length; i++) {
-    if (found[i].indexOf("/t/") < 0 && found[i].indexOf("thumb") < 0) full.push(found[i]);
-  }
-  return full.length ? full : found;
+  return found;
+}
+
+function pageImage(url) {
+  const lower = url.toLowerCase();
+  if (lower.indexOf("/themes/") >= 0 || lower.indexOf("/data/t/") >= 0 || lower.indexOf("/t/") >= 0) return false;
+  if (lower.indexOf("logo") >= 0 || lower.indexOf("icon") >= 0 || lower.indexOf("thumb") >= 0) return false;
+  return lower.indexOf("/data/") >= 0;
 }
 
 function base() {

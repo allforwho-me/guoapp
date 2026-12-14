@@ -49,7 +49,7 @@
     {
       "id": "wnacg",
       "name": "绅士漫画",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -57,8 +57,8 @@
       "tag": "v1.1.0",
       "dir": "modules/wnacg",
       "sha256": {
-        "manifest.json": "ae47f708ab2d9d9bf9bf7b1e7854208de6f6fbc51e671ab3c9d13ec52832357a",
-        "main.js": "17b67c8e3703ec601d93e3308423fc4fc56080b16d136f5c3d4c96d7dd067950"
+        "manifest.json": "1c28b62699091ab6dfec7371a057c6ce786e4e8c1d4c000a653c6cab2d4fa7ac",
+        "main.js": "2b8af7f615e4153fe385ddfc72ebbe499167ac0e2a8a71285881fbfb4bb68cb9"
       }
     },
     {
