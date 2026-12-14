@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 15:26（北京时间）
+
+- 修改方: Cursor
+- 文件: CHANGELOG-HANDOFF.md。安装目录里换上的是已编译的 data/app.so，以及启动器用来回写界面的 updater/tag-filter/build/app.so。源码没有新的行为改动。
+- 改了什么: 把 14:09 那次修好的界面重新放回正在运行的小果影视，并换成启动器下次启动时会恢复的那一份。旧的启动器副本备份为 updater/tag-filter/build/app.so.bak-20261213-223033。
+- 为什么: 15:22 启动器再次执行「恢复标签筛选和漫画阅读」，用 12 月 13 日 22:30 的 app.so 盖掉了 14:09 的修复。那一版在站源列表还没出来时把地球按钮关掉，按钮变灰，点击没有反应。引擎 flutter_windows.dll 的 SHA256 仍是 30494FB08F9F101A8FBE42568110AAA160EFBD7341F3CFE877DC14214BE3A233，和这次界面是同一套构建，可以换回去。
+- 如何验证: 换上之后再走一遍启动器。data/app.so 的 SHA256 仍是 CB6EEE5D3CC308EBE7F4D6AFA5CBE2B6C19D872D93B1720BCF2C70B1D79241E1，没有被旧界面盖掉。guoapp.exe 已重新打开（pid 25684）。
+- 未完成: 没有在窗口里亲手点地球图标。没有推送到 GitHub。以后换界面，除了 data/app.so，还要同时更新 updater/tag-filter/build/app.so，否则下次从启动器打开会把旧界面写回来。
+
 ### 2026-12-14 14:09（北京时间）
 
 - 修改方: Cursor
