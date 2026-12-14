@@ -1,7 +1,7 @@
 {
   "id": "wnacg",
   "name": "绅士漫画",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "漫画站源，安装后在漫画页切换。",
   "runtime": "js",
   "api": 1,
@@ -44,6 +44,8 @@
     "*.cloudwn.shop",
     "wnmanga.shop",
     "*.wnmanga.shop",
+    "wnacghub.shop",
+    "*.wnacghub.shop",
     "pagewn.shop",
     "*.pagewn.shop",
     "wncomic.shop",

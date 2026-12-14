@@ -1,18 +1,22 @@
 const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const sites = [
   "www.wnacg.com",
+  "www.wn002.cfd",
+  "www.wn01.shop",
+  "www.wnacghub.shop",
+  "www.wnacg.site",
+  "www.wnmanga.shop",
   "www.wnacg.ru",
   "www.wnacg.org",
   "www.wn10.cfd",
   "www.wn10.shop",
   "www.wn001.cfd",
-  "www.wn002.cfd",
   "www.wn003.cfd",
   "www.wn004.cfd",
-  "wn09.shop",
-  "wn01.shop"
+  "wn09.shop"
 ];
-const announcements = ["wnacg01.link", "wnacg02.link", "wn01.link"];
+const announcements = ["wnacglink.com", "wnacg01.link", "wnacg02.link", "wn01.link"];
+var activeSite = sites[0];
 
 function categories() {
   return [{ id: "comic", name: "漫画" }];
@@ -53,12 +57,12 @@ function comicSearch(page, query, order) {
   } else if (order === "day" || order === "week" || order === "month") {
     path = "/albums-favorite_ranking-page-" + number + "-type-" + order + ".html";
   }
-  return envelope(site, { items: cards(host.parseHtml(getText(site, path))) });
+  const html = getText(site, path);
+  return envelope(activeSite, { items: cards(host.parseHtml(html)) });
 }
 
 function comicAlbum(id) {
-  const site = base();
-  const root = host.parseHtml(getText(site, "/photos-index-page-1-aid-" + encodeURIComponent(String(id || "")) + ".html?order=asc&mode=list"));
+  const root = host.parseHtml(getText(base(), "/photos-index-page-1-aid-" + encodeURIComponent(String(id || "")) + ".html?order=asc&mode=list"));
   const title = textOf(first(root, function (node) { return node.tag === "h2"; }));
   const tags = [];
   walk(root, function (node) {
@@ -83,7 +87,7 @@ function comicAlbum(id) {
   const image = first(root, function (node) {
     return node.tag === "img" && (attr(node, "src") || attr(node, "data-src"));
   });
-  return envelope(site, {
+  return envelope(activeSite, {
     book: {
       id: String(id || ""),
       title: title,
@@ -96,12 +100,11 @@ function comicAlbum(id) {
 }
 
 function comicChapter(id, albumId) {
-  const site = base();
   const key = String(id || albumId || "");
-  const html = getText(site, "/photos-gallery-aid-" + encodeURIComponent(key) + ".html");
+  const html = getText(base(), "/photos-gallery-aid-" + encodeURIComponent(key) + ".html");
   const pages = images(html);
   if (!pages.length) throw new Error("章节没有内容");
-  return envelope(site, {
+  return envelope(activeSite, {
     chapter: {
       id: key,
       albumId: String(albumId || id || ""),
@@ -225,10 +228,25 @@ function portal() {
   return found;
 }
 
-function getText(site, path) {
-  const response = fetch(site, path);
-  if (!response || response.status !== 200) throw new Error("HTTP " + (response ? response.status : 0));
-  return String(response.body || "");
+function getText(preferred, path) {
+  const order = [];
+  if (preferred) order.push(preferred);
+  for (let i = 0; i < sites.length; i++) if (order.indexOf(sites[i]) < 0) order.push(sites[i]);
+  let last = null;
+  for (let i = 0; i < order.length; i++) {
+    try {
+      const response = fetch(order[i], path);
+      const body = String(response && response.body || "");
+      if (response && response.status === 200 && body.indexOf("Just a moment") < 0 && body.length > 1000) {
+        activeSite = order[i];
+        host.cacheSet("site", order[i], 6 * 60 * 60 * 1000);
+        return body;
+      }
+      last = response;
+    } catch (error) {}
+  }
+  if (last && last.status) throw new Error("HTTP " + last.status);
+  throw new Error("漫画站没有响应");
 }
 
 function fetch(site, path) {

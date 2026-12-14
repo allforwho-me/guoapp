@@ -1,5 +1,6 @@
 const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-const site = "daniao3.com";
+const sites = ["daniao3.com", "www.daniao3.com", "daniao2.com"];
+var activeSite = sites[0];
 
 function categories() {
   return [{ id: "comic", name: "漫画" }];
@@ -142,14 +143,34 @@ function images(html) {
 }
 
 function get(path) {
-  const response = fetch(site, path);
-  if (!response || response.status !== 200) throw new Error("HTTP " + (response ? response.status : 0));
-  return String(response.body || "");
+  const cached = String(host.cacheGet("site") || "");
+  const order = [];
+  if (cached && sites.indexOf(cached) >= 0) order.push(cached);
+  for (let i = 0; i < sites.length; i++) if (order.indexOf(sites[i]) < 0) order.push(sites[i]);
+  let last = null;
+  for (let i = 0; i < order.length; i++) {
+    try {
+      const response = fetch(order[i], path);
+      if (response && response.status === 200 && pageOk(response.body)) {
+        activeSite = order[i];
+        host.cacheSet("site", order[i], 6 * 60 * 60 * 1000);
+        return String(response.body || "");
+      }
+      last = response;
+    } catch (error) {}
+  }
+  if (last && last.status) throw new Error("HTTP " + last.status);
+  throw new Error("漫画站没有响应");
 }
 
-function fetch(host, path) {
-  const url = "https://" + host + path;
-  const headers = { "User-Agent": ua, Referer: "https://" + host + "/" };
+function pageOk(body) {
+  const text = String(body || "");
+  return text.length > 1000 && text.indexOf("Just a moment") < 0;
+}
+
+function fetch(name, path) {
+  const url = "https://" + name + path;
+  const headers = { "User-Agent": ua, Referer: "https://" + name + "/" };
   let last = null;
   for (let direct = 0; direct < 2; direct++) {
     try {
@@ -182,7 +203,7 @@ function absolute(url) {
 }
 
 function envelope(payload) {
-  payload.headers = { cookie: "", referer: "https://" + site + "/", userAgent: ua, requestedWith: "" };
+  payload.headers = { cookie: "", referer: "https://" + activeSite + "/", userAgent: ua, requestedWith: "" };
   return payload;
 }
 

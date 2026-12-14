@@ -34,7 +34,7 @@
     {
       "id": "baozi",
       "name": "包子漫画",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "中文漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": false,
@@ -42,14 +42,14 @@
       "tag": "v1.1.0",
       "dir": "modules/baozi",
       "sha256": {
-        "manifest.json": "a6197bc2c5dda8cf8f176c5371eb57f53ecc53747565e77cb873777900a88b62",
-        "main.js": "407e657c5009594437f7955f2a37665b2e8915d4f9f54713c1a1cdcc1ba71411"
+        "manifest.json": "db2c5fa6c4c99c39af5ee6d6e02feaed9d321205287359d31f9055114a8794bb",
+        "main.js": "3d03baaf5ef870e6e6b25cf519951a1368d85044d9902f5ae7843de0f40a3b04"
       }
     },
     {
       "id": "wnacg",
       "name": "绅士漫画",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -57,8 +57,8 @@
       "tag": "v1.1.0",
       "dir": "modules/wnacg",
       "sha256": {
-        "manifest.json": "cc29a07ac06685deb7839696b3c414f166dbda0212900edc4a01f13d3c6e7c6b",
-        "main.js": "ea3d79c8695fa369a6f512c4cd2ca625b4025a570ead0324e5b915be51d1a972"
+        "manifest.json": "264737fc05de3ee8498e06cae3aa273840b5fb4e18d629b4b846c66a16130894",
+        "main.js": "858663b2460ad640680b5e6fafffeebaff9acf61b6b3c6ec82a3fcd41c441c29"
       }
     },
     {
@@ -94,7 +94,7 @@
     {
       "id": "drmh",
       "name": "大人漫画",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -102,14 +102,14 @@
       "tag": "v1.1.0",
       "dir": "modules/drmh",
       "sha256": {
-        "manifest.json": "016f58ad9a0eebac3be2e9ee5262359143602c0749ce6b36047d09cae49a6d36",
-        "main.js": "9e0f89f50ae3986bf5f89c52c537f3009c67677612b22c371b56f676834df8c0"
+        "manifest.json": "aec44553d6eca256654b66263fd25a9c8b2628b3f68f7c147729366d267ccc47",
+        "main.js": "f0bec7f41861f6ad8b255dd89161451f5542227515ba5c43b157a6ef70a2b5dc"
       }
     },
     {
       "id": "daniao",
       "name": "大鸟禁漫",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -117,14 +117,14 @@
       "tag": "v1.1.0",
       "dir": "modules/daniao",
       "sha256": {
-        "manifest.json": "9ec138dcfa66c89fdcc76ad85d9aa73891dc9639e63a2a01a6f42ece1f77a4ab",
-        "main.js": "009f1d40487a9a876297e6cb3e647587d6dbafcf86b3acf56075013bec05148a"
+        "manifest.json": "15cadbbe27e754a70c03568374c18c6e3c67ae0effc2afcb3abcc5d1cb1969fd",
+        "main.js": "6609349e858a82fb48d672dbd67845d09962260321b450ea6ed89e49d0f226eb"
       }
     },
     {
       "id": "diyimh",
       "name": "第一漫画",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -132,14 +132,14 @@
       "tag": "v1.1.0",
       "dir": "modules/diyimh",
       "sha256": {
-        "manifest.json": "6db53804e7e3a47309c4c2f6354d336fed70f88ee6a76119c38ff96b36c9e2c9",
-        "main.js": "84c3fab9c36d3a6a971a9494ecf78bb628bdcd0e631deed5bb6d44fa463d72a9"
+        "manifest.json": "a3f2d9fbb8b783e0b6fb0dffcfb39008812cc1475190dfa8e7554587b6a192d4",
+        "main.js": "928fedfe4f8fd936bf15e6683d5e38f4d34e12c6dd28544b43dff6f4040ade81"
       }
     },
     {
       "id": "acgxmh",
       "name": "ACG漫画网",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -147,8 +147,8 @@
       "tag": "v1.1.0",
       "dir": "modules/acgxmh",
       "sha256": {
-        "manifest.json": "6731f22fc9b68c956406ba31c13716e84c2456cb31e1e53a7829609f0d17df5e",
-        "main.js": "3240c07850327fc888a8c4aa856c89bb9f4069c2cd695473fe6169a486aa6e18"
+        "manifest.json": "4994b4f2142ac3aeaa49878a9fcde1c16ce7757663670597ff0fac8f85db503c",
+        "main.js": "86fa1eaf39601a1ef1c1ced6295edd97963d349f5acf7d112e86a623ccf90bc8"
       }
     }
   ]

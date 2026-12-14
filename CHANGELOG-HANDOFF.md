@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 16:09（北京时间）
+
+- 修改方: Cursor
+- 文件: modules/daniao、modules/drmh、modules/baozi、modules/wnacg、modules/acgxmh、modules/diyimh 的 main.js 和 manifest.json，modules/index.json，CHANGELOG-HANDOFF.md。同样的脚本已复制到安装目录 userdata\modules。
+- 改了什么: 大鸟禁漫在 daniao3.com 失败后试 www.daniao3.com、daniao2.com。大人漫画在 drmh3.com 失败后试 drmh2.com。包子漫画先试实测能返回目录的接口，目录失败再换下一个；章节页遇到验证页或没有正文时，再试 webmota、kukuc、twmanga、dinnerku。绅士漫画先试实测能打开的网址，失败再换下一个，发布页加上 wnacglink.com。ACG 漫画网和第一漫画各加上不带 www 的同一域名。这四个网页站源的请求函数原先把系统接口名盖住了，请求根本发不出去，这次一并改掉。连上的域名会记住 6 小时。
+- 为什么: 用户要求给连不上或容易连不上的漫画站源加备用网址，连不上时自动换下一个。
+- 怎么验证: node --check 通过这六个 main.js。备用域名是上一轮经本机代理实测返回目录页的地址。没有把测过连不上的域名加进优先列表。
+- 未完成: 没有在窗口里逐个打开站源。ACG 漫画网目前仍会被验证页拦住，没有找到另一套相同路径的活站点。第一漫画没有找到能用同一路径的第二站。没有重新编译 app.so，也没有推送到 GitHub。
+
 ### 2026-12-14 15:26（北京时间）
 
 - 修改方: Cursor

@@ -1,7 +1,14 @@
 const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const sites = [
-  "cn.bzmgcn.com",
+  "cn.webmota.com",
+  "cn.kukuc.co",
+  "cn.twmanga.com",
+  "cn.dinnerku.com",
   "cn.baozimhcn.com",
+  "cn.bzmgcn.com"
+];
+const chapterSites = [
+  "appcn.baozimh.com",
   "cn.webmota.com",
   "cn.kukuc.co",
   "cn.twmanga.com",
@@ -77,7 +84,7 @@ function comicAlbum(id) {
 }
 
 function comicChapter(id, albumId) {
-  const html = getText("appcn.baozimh.com", "/baozimhapp/comic/chapter/" +
+  const html = chapterText("/baozimhapp/comic/chapter/" +
     encodeURIComponent(String(albumId || "")) + "/0_" + encodeURIComponent(String(id || "")) + ".html");
   const pages = pageUrls(host.parseHtml(html));
   if (!pages.length) throw new Error("章节没有内容");
@@ -167,30 +174,80 @@ function slug(href) {
 }
 
 function base() {
-  const cached = host.cacheGet("site");
-  if (cached) return String(cached);
-  for (let i = 0; i < sites.length; i++) {
-    try {
-      const response = fetch(sites[i], "/");
-      if (response && response.status === 200) {
-        host.cacheSet("site", sites[i], 6 * 60 * 60 * 1000);
-        return sites[i];
-      }
-    } catch (error) {}
-  }
+  const cached = String(host.cacheGet("site") || "");
+  if (cached && sites.indexOf(cached) >= 0) return cached;
   return sites[0];
 }
 
+function siteOrder(preferred) {
+  const order = [];
+  if (preferred && sites.indexOf(preferred) >= 0) order.push(preferred);
+  const cached = String(host.cacheGet("site") || "");
+  if (cached && order.indexOf(cached) < 0 && sites.indexOf(cached) >= 0) order.push(cached);
+  for (let i = 0; i < sites.length; i++) if (order.indexOf(sites[i]) < 0) order.push(sites[i]);
+  return order;
+}
+
+function remember(name) {
+  if (sites.indexOf(name) >= 0) host.cacheSet("site", name, 6 * 60 * 60 * 1000);
+}
+
+function pageOk(body) {
+  const text = String(body || "");
+  return text.length > 0 && text.indexOf("Just a moment") < 0;
+}
+
 function getJson(site, path) {
-  const response = fetch(site, path);
-  if (!response || response.status !== 200) throw new Error("HTTP " + (response ? response.status : 0));
-  return JSON.parse(String(response.body || ""));
+  const order = siteOrder(site);
+  let last = null;
+  for (let i = 0; i < order.length; i++) {
+    try {
+      const response = fetch(order[i], path);
+      const body = String(response && response.body || "");
+      if (!(response && response.status === 200 && pageOk(body))) {
+        last = response;
+        continue;
+      }
+      const data = JSON.parse(body);
+      remember(order[i]);
+      return data;
+    } catch (error) {}
+  }
+  if (last && last.status) throw new Error("HTTP " + last.status);
+  throw new Error("漫画站没有响应");
 }
 
 function getText(site, path) {
-  const response = fetch(site, path);
-  if (!response || response.status !== 200) throw new Error("HTTP " + (response ? response.status : 0));
-  return String(response.body || "");
+  const order = siteOrder(site);
+  let last = null;
+  for (let i = 0; i < order.length; i++) {
+    try {
+      const response = fetch(order[i], path);
+      if (response && response.status === 200 && pageOk(response.body)) {
+        remember(order[i]);
+        return String(response.body || "");
+      }
+      last = response;
+    } catch (error) {}
+  }
+  if (last && last.status) throw new Error("HTTP " + last.status);
+  throw new Error("漫画站没有响应");
+}
+
+function chapterText(path) {
+  let last = null;
+  for (let i = 0; i < chapterSites.length; i++) {
+    try {
+      const response = fetch(chapterSites[i], path);
+      const body = String(response && response.body || "");
+      if (response && response.status === 200 && body.indexOf("Just a moment") < 0 && body.indexOf("comic-contain") >= 0) {
+        return body;
+      }
+      last = response;
+    } catch (error) {}
+  }
+  if (last && last.status) throw new Error("HTTP " + last.status);
+  throw new Error("漫画站没有响应");
 }
 
 function fetch(site, path) {
