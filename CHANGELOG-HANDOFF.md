@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 14:09（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/comic/comic_page.dart、test/comic_page_source_test.dart、CHANGELOG-HANDOFF.md；已安装目录的 data/app.so
+- 改了什么: 漫画页自己监听站源控制器。换站源时立刻改标题、清掉上一站的书，等新站源连上后再按那个站源搜索。没有改 WorkBuddy 的锁定白名单，也没有改「列表一拿到就广播」。已重新编译，新的 app.so 换进 G:\com.yingshib.xg\data\（旧文件备份为 app.so.bak-20261214-140953），并重新打开了小果影视。
+- 为什么: 地球按钮能选中别的站源，selected.json 也会写成新站源，但页面构建过程中控制器的通知到不了漫画页，标题和书架就停在禁漫天堂。
+- 如何验证: `G:\flutter\bin\flutter.bat test test/comic_page_source_test.dart test/comic_source_button_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里从禁漫天堂换到拷贝漫画后，标题变成「拷贝漫画」，书架换成新站源的书。`flutter build windows --release --no-pub` 成功。安装目录里的 app.so 与这次构建产物 SHA256 一致：CB6EEE5D3CC308EBE7F4D6AFA5CBE2B6C19D872D93B1720BCF2C70B1D79241E1。
+- 未完成: 没有在已打开的窗口里亲手点另一个站源再看一眼。没有推送到 GitHub。没有提交 Go 编译缓存和 duanju_core.dll。当前 userdata/comic/selected.json 是用户刚才选中的 baozi，没有改回禁漫天堂。
+
 ### 2026-12-14 13:13（北京时间）
 
 - 修改方: Cursor

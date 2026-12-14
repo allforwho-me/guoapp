@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../comic/blocklist.dart';
 import '../../comic/comic_controller.dart';
@@ -38,9 +39,12 @@ class _ComicPageState extends State<ComicPage> {
   var _generation = 0;
   var _failed = false;
   var _loadedSource = '';
+  var _reloading = '';
+  var _comicCallback = false;
+  ComicController? _comicListen;
   String? _message;
 
-  ComicController get _comic => ComicContext.of(context);
+  ComicController get _comic => _comicListen ?? ComicContext.of(context);
 
   List<ComicFavorite> get _favorites => [
     for (final row in _comic.favorites)
@@ -60,22 +64,71 @@ class _ComicPageState extends State<ComicPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final comic = ComicContext.of(context);
-    unawaited(_bootstrap(comic));
+    if (identical(_comicListen, comic)) return;
+    _comicListen?.removeListener(_onComic);
+    _comicListen = comic;
+    comic.addListener(_onComic);
+    // 不能在这次构建里直接 ensureStarted。它会立刻 notify，
+    // 父级 ComicContext 这个帧已经建过，通知到不了这个页面。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_comicListen, comic)) return;
+      unawaited(_kick(comic));
+    });
   }
 
-  Future<void> _bootstrap(ComicController comic) async {
-    final repository = AppScope.of(context).repository;
-    await comic.ensureStarted(repository);
+  Future<void> _kick(ComicController comic) async {
+    await comic.ensureStarted(AppScope.of(context).repository);
+    if (!mounted || !identical(_comicListen, comic)) return;
+    _onComic();
+  }
+
+  /// 站源切换只改控制器。这里直接听它，标题和书架才跟着换。
+  void _onComic() {
     if (!mounted) return;
-    if (comic.status == ComicStatus.ready &&
-        comic.sourceId != _loadedSource &&
-        _shelf == 'browse') {
-      await _reload();
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks) {
+      if (_comicCallback) return;
+      _comicCallback = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _comicCallback = false;
+        if (mounted) _onComic();
+      });
+      return;
     }
+    final comic = _comicListen;
+    if (comic == null) return;
+    final sourceChanged =
+        _loadedSource.isNotEmpty && comic.sourceId != _loadedSource;
+    if (sourceChanged) {
+      _generation++;
+      _reloading = '';
+    }
+    setState(() {
+      if (sourceChanged && _shelf == 'browse') {
+        _books.clear();
+        _loading = true;
+        _failed = false;
+        _message = null;
+        _page = 1;
+        _more = false;
+      }
+    });
+    unawaited(_reloadIfCurrent(comic));
+  }
+
+  Future<void> _reloadIfCurrent(ComicController comic) async {
+    if (!mounted || _shelf != 'browse') return;
+    if (comic.status != ComicStatus.ready) return;
+    final client = comic.client;
+    if (client == null || client.source != comic.sourceId) return;
+    if (comic.sourceId == _loadedSource && !_failed) return;
+    await _reload();
   }
 
   @override
   void dispose() {
+    _comicListen?.removeListener(_onComic);
     _search.dispose();
     super.dispose();
   }
@@ -87,13 +140,17 @@ class _ComicPageState extends State<ComicPage> {
   }
 
   Future<void> _reload() async {
-    final client = _comic.client;
-    if (client == null) return;
-    final orders = _comic.orders;
+    final comic = _comic;
+    final client = comic.client;
+    if (client == null || client.source != comic.sourceId) return;
+    final source = comic.sourceId;
+    if (_reloading == source) return;
+    _reloading = source;
+    final orders = comic.orders;
     if (orders.isNotEmpty && !orders.any((item) => item.id == _order)) {
       _order = orders.first.id;
     }
-    _loadedSource = _comic.sourceId;
+    _loadedSource = source;
     final generation = ++_generation;
     _filling = false;
     setState(() {
@@ -113,7 +170,9 @@ class _ComicPageState extends State<ComicPage> {
         return;
       }
       final books = await client.search(_query, 1, order: _order);
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation || _comic.sourceId != source) {
+        return;
+      }
       final fresh = comicFreshBooks(<ComicBook>[], _ordered(books));
       setState(() {
         _books.addAll(fresh);
@@ -132,6 +191,8 @@ class _ComicPageState extends State<ComicPage> {
         _loading = false;
         _failed = true;
       });
+    } finally {
+      if (_reloading == source) _reloading = '';
     }
   }
 
