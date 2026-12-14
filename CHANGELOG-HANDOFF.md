@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 17:16（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/reader_paging.dart、lib/ui/comic/comic_reader_page.dart、test/comic_reader_paging_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 E8D3EEC40A37821D5C463CF2814EAF3480D04DEDE4FD3A108BA69FD4096FC857。
+- 改了什么: 漫画阅读里，某一页从占位高度变成真实高度时，如果这一页在视口上方，或者变矮后视口会落到它下面，滚动位置会跟着挪，让眼前这一页留在原地。
+- 为什么: 往上滚时，上一页先按比较高的占位排进来。真实图片更矮时，同一滚动位置会落到后面那一页，看起来像滚轮向上却跳到了下一页。
+- 怎么验证: `flutter test test/comic_reader_paging_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试把 1000 像素高的页缩成 400，滚动停在这一页底部附近，校正后仍停在这一页上。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里用滚轮来回翻页。没有推送到 GitHub。正在运行的小果影视要关掉再打开，才会用上这个阅读修正。
+
 ### 2026-12-14 17:00（北京时间）
 
 - 修改方: Cursor

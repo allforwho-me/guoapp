@@ -59,6 +59,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   final _keys = FocusNode(debugLabel: 'comic-reader');
   final _label = ValueNotifier<String>('');
   final _heights = <int, double>{};
+  final _anchor = ComicPageAnchor();
   final _pageKeys = <GlobalKey>[];
   var _frames = <_Frame>[];
   var _links = <ComicChapterLink>[];
@@ -660,6 +661,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                   onNotification: _onScroll,
                   child: ListView.builder(
                     controller: _scroll,
+                    physics: ComicPagePhysics(anchor: _anchor),
                     primary: false,
                     padding: EdgeInsets.zero,
                     scrollCacheExtent: const ScrollCacheExtent.pixels(2400),
@@ -668,16 +670,19 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                       if (index == _frames.length) return _footer();
                       _syncPageKeys();
                       final frame = _frames[index];
-                      return _StripImage(
+                      return ComicPageSlot(
                         key: _pageKeys[index],
-                        client: widget.client,
-                        frame: frame,
-                        fitMode: _fitMode,
-                        background: _background,
-                        zoom: _zoom,
-                        showDivider: frame.pageIndex == 0 && index > 0,
-                        onTap: _openSettings,
-                        onHeight: (height) => _heights[index] = height,
+                        anchor: _anchor,
+                        child: _StripImage(
+                          client: widget.client,
+                          frame: frame,
+                          fitMode: _fitMode,
+                          background: _background,
+                          zoom: _zoom,
+                          showDivider: frame.pageIndex == 0 && index > 0,
+                          onTap: _openSettings,
+                          onHeight: (height) => _heights[index] = height,
+                        ),
                       );
                     },
                   ),
