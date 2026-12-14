@@ -53,6 +53,7 @@ class ComicController extends ChangeNotifier {
   List<ComicSite> _sites = const [];
   bool _sitesKnown = false;
   final List<Completer<void>> _siteWaiters = [];
+  String? _queuedSource;
   List<ComicOrder> _orders = const [];
   List<ComicFavorite> _favorites = const [];
   List<ComicProgress> _progress = const [];
@@ -110,6 +111,7 @@ class ComicController extends ChangeNotifier {
     } finally {
       _opening = false;
     }
+    await _drainQueuedSource();
   }
 
   /// 模块缺失/网络失败后重新 ping。
@@ -125,13 +127,20 @@ class ComicController extends ChangeNotifier {
     } finally {
       _opening = false;
     }
+    await _drainQueuedSource();
   }
 
   /// 换成另一个已安装的漫画站源。
+  ///
+  /// 站源列表还在读时，先记下要换的站源，读完再换。直接 return 会让地球按钮点了没反应。
   Future<void> select(String id) async {
-    if (_disposed || id.isEmpty || _opening) return;
+    if (_disposed || id.isEmpty) return;
     final repository = _repository;
     if (repository == null) return;
+    if (_opening) {
+      _queuedSource = id;
+      return;
+    }
     if (id == _sourceId && _status == ComicStatus.ready) return;
     _opening = true;
     _sourceId = id;
@@ -146,6 +155,14 @@ class ComicController extends ChangeNotifier {
     } finally {
       _opening = false;
     }
+    await _drainQueuedSource();
+  }
+
+  Future<void> _drainQueuedSource() async {
+    final queued = _queuedSource;
+    _queuedSource = null;
+    if (queued == null || queued == _sourceId || _disposed) return;
+    await select(queued);
   }
 
   /// 重新读取已安装的漫画站源，当前站源保持不变。
@@ -159,6 +176,7 @@ class ComicController extends ChangeNotifier {
     } finally {
       _opening = false;
     }
+    await _drainQueuedSource();
   }
 
   /// 重读 favorites() + progress() 并 notifyListeners。

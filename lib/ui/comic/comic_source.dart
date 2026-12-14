@@ -8,12 +8,17 @@ import 'comic_context.dart';
 
 Future<void> pickComicSource(BuildContext anchor) async {
   var comic = ComicContext.of(anchor);
-  if (comic.sites.isEmpty) {
-    if (comic.sitesKnown && comic.status != ComicStatus.loading) return;
+  if (comic.sites.isEmpty &&
+      (!comic.sitesKnown || comic.status == ComicStatus.loading)) {
     await comic.whenSitesKnown();
     if (!anchor.mounted) return;
     comic = ComicContext.of(anchor);
-    if (comic.sites.isEmpty) return;
+  }
+  if (comic.sites.isEmpty) {
+    ScaffoldMessenger.maybeOf(
+      anchor,
+    )?.showSnackBar(const SnackBar(content: Text('还没有可切换的漫画站源')));
+    return;
   }
   final value = await showChoicePanel<String>(
     context: anchor,
@@ -31,13 +36,9 @@ class ComicSourceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final comic = ComicContext.of(context);
-    final waiting = !comic.sitesKnown || comic.status == ComicStatus.loading;
     return IconButton(
       tooltip: '切换站源',
-      onPressed: comic.sites.isEmpty && !waiting
-          ? null
-          : () => unawaited(pickComicSource(context)),
+      onPressed: () => unawaited(pickComicSource(context)),
       icon: const Icon(Icons.public_rounded),
     );
   }

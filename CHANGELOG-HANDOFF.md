@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 13:13（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/comic_controller.dart、lib/ui/comic/comic_source.dart、CHANGELOG-HANDOFF.md；已安装目录的 data/app.so
+- 改了什么: 地球按钮不再因为站源列表为空而被关掉。列表还在读时点下去会等到列表出来再打开面板；一个站源都没有时弹出「还没有可切换的漫画站源」。连接还没结束时选中的站源会先记下，连接结束后再切换，不再被丢掉。保留 13:06 那次「列表一拿到就广播」和 WorkBuddy 的锁定白名单。已用当前源码重新编译，并把新的 app.so 换进 G:\com.yingshib.xg\data\（旧文件备份为 app.so.bak-20261214-131302）。
+- 为什么: 13:06 的修复还在源码里，正在运行的是 12 月 13 日的界面。设了软件密码后读设置会慢或失败，这段时间按钮的 onPressed 是空的，点击没有反应。
+- 如何验证: `G:\flutter\bin\flutter.bat test test/comic_source_button_test.dart` 两条都通过。`flutter build windows --release` 成功。新 app.so 已换上，guoapp.exe 能启动并保持运行。
+- 未完成: 没有在已设密码的界面里亲手点地球图标确认面板弹出。没有推送到 GitHub。没有提交 Go 编译缓存和 duanju_core.dll。
+
 ### 2026-12-14 13:06（北京时间）
 
 - 修改方: Cursor
