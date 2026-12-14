@@ -1,0 +1,23 @@
+{
+  "id": "acgxmh",
+  "name": "ACG漫画网",
+  "version": "1.0.0",
+  "description": "漫画站源，安装后在漫画页切换。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "kind": "comic",
+  "allowEmptyCatalog": true,
+  "browserFingerprint": true,
+  "aliases": [
+    "acgxmh.com",
+    "www.acgxmh.com"
+  ],
+  "baseUrl": "https://www.acgxmh.com",
+  "hosts": [
+    "acgxmh.com",
+    "*.acgxmh.com",
+    "acgnngca.com",
+    "*.acgnngca.com"
+  ]
+}

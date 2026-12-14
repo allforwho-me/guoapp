@@ -11,6 +11,7 @@ class ComicProgress {
     required this.page,
     required this.title,
     required this.at,
+    this.source = 'jmcomic',
   });
 
   final String albumId;
@@ -18,6 +19,7 @@ class ComicProgress {
   final int page;
   final String title;
   final int at;
+  final String source;
 
   Map<String, Object> toJson() => {
     'albumId': albumId,
@@ -25,6 +27,7 @@ class ComicProgress {
     'page': page,
     'title': title,
     'at': at,
+    'source': source,
   };
 
   static ComicProgress? fromJson(Object? value) {
@@ -32,12 +35,97 @@ class ComicProgress {
     final albumId = value['albumId']?.toString() ?? '';
     final chapterId = value['chapterId']?.toString() ?? '';
     if (albumId.isEmpty || chapterId.isEmpty) return null;
+    final source = value['source']?.toString() ?? '';
     return ComicProgress(
       albumId: albumId,
       chapterId: chapterId,
       page: int.tryParse(value['page']?.toString() ?? '') ?? 0,
       title: value['title']?.toString() ?? '',
       at: int.tryParse(value['at']?.toString() ?? '') ?? 0,
+      source: source.isEmpty ? 'jmcomic' : source,
+    );
+  }
+}
+
+class ComicFavorite {
+  const ComicFavorite({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.cover,
+    required this.tags,
+    required this.at,
+    this.source = 'jmcomic',
+  });
+
+  final String id;
+  final String title;
+  final String author;
+  final String cover;
+  final List<String> tags;
+  final int at;
+  final String source;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'author': author,
+    'cover': cover,
+    'tags': tags,
+    'at': at,
+    'source': source,
+  };
+
+  static ComicFavorite? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final id = value['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    final tags = value['tags'];
+    final source = value['source']?.toString() ?? '';
+    return ComicFavorite(
+      id: id,
+      title: value['title']?.toString() ?? '',
+      author: value['author']?.toString() ?? '',
+      cover: value['cover']?.toString() ?? '',
+      tags: [
+        for (final item in tags is List ? tags : const [])
+          if (item.toString().trim().isNotEmpty) item.toString().trim(),
+      ],
+      at: int.tryParse(value['at']?.toString() ?? '') ?? 0,
+      source: source.isEmpty ? 'jmcomic' : source,
+    );
+  }
+}
+
+enum ComicFitMode { fitWidth, fitHeight, original }
+
+class ReaderSettings {
+  const ReaderSettings({
+    this.fitMode = ComicFitMode.fitWidth,
+    this.background = 'black',
+    this.brightness = 0,
+  });
+
+  final ComicFitMode fitMode;
+  final String background;
+  final int brightness;
+
+  Map<String, Object> toJson() => {
+    'fitMode': fitMode.name,
+    'background': background,
+    'brightness': brightness,
+  };
+
+  static ReaderSettings fromJson(Object? value) {
+    if (value is! Map) return const ReaderSettings();
+    final mode = value['fitMode']?.toString() ?? '';
+    return ReaderSettings(
+      fitMode: ComicFitMode.values.firstWhere(
+        (m) => m.name == mode,
+        orElse: () => ComicFitMode.fitWidth,
+      ),
+      background: value['background']?.toString() ?? 'black',
+      brightness: int.tryParse(value['brightness']?.toString() ?? '') ?? 0,
     );
   }
 }
@@ -79,6 +167,10 @@ class ComicStore {
 
   File get _source => File(path.join(directory.path, 'source.json'));
   File get _progress => File(path.join(directory.path, 'progress.json'));
+  File get _favorites => File(path.join(directory.path, 'favorites.json'));
+  File get _selected => File(path.join(directory.path, 'selected.json'));
+  File get _readerSettings =>
+      File(path.join(directory.path, 'reader-settings.json'));
   Directory get cache => Directory(path.join(directory.path, 'cache'));
 
   Future<ComicSourceFile> source() async {
@@ -100,10 +192,7 @@ class ComicStore {
 
   Future<void> saveSource(ComicSourceFile source) async {
     await _source.writeAsString(
-      jsonEncode({
-        'api': source.api,
-        'image': source.image,
-      }),
+      jsonEncode({'api': source.api, 'image': source.image}),
     );
   }
 
@@ -111,12 +200,22 @@ class ComicStore {
     try {
       final data = jsonDecode(await _progress.readAsString());
       if (data is! List) return const [];
-      return [
-        for (final item in data) ?ComicProgress.fromJson(item),
-      ];
+      return [for (final item in data) ?ComicProgress.fromJson(item)];
     } catch (_) {
       return const [];
     }
+  }
+
+  Future<String> selected() async {
+    try {
+      final data = jsonDecode(await _selected.readAsString());
+      if (data is Map) return data['id']?.toString() ?? '';
+    } catch (_) {}
+    return '';
+  }
+
+  Future<void> saveSelected(String id) async {
+    await _selected.writeAsString(jsonEncode({'id': id}));
   }
 
   Future<void> remember(ComicProgress row) async {
@@ -124,21 +223,59 @@ class ComicStore {
     final next = [
       row,
       for (final item in rows)
-        if (item.albumId != row.albumId) item,
-    ].take(20).toList();
+        if (item.albumId != row.albumId || item.source != row.source) item,
+    ].take(40).toList();
     await _progress.writeAsString(
       jsonEncode([for (final item in next) item.toJson()]),
     );
   }
 
-  Future<void> forget(String albumId) async {
+  Future<List<ComicFavorite>> favorites() async {
+    try {
+      final data = jsonDecode(await _favorites.readAsString());
+      if (data is! List) return const [];
+      return [for (final item in data) ?ComicFavorite.fromJson(item)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> setFavorite(ComicFavorite row, bool on) async {
+    final next = [
+      if (on) row,
+      for (final item in await favorites())
+        if (item.id != row.id || item.source != row.source) item,
+    ].take(500).toList();
+    await _favorites.writeAsString(
+      jsonEncode([for (final item in next) item.toJson()]),
+    );
+  }
+
+  Future<void> forget(String albumId, {String source = 'jmcomic'}) async {
     final next = [
       for (final item in await progress())
-        if (item.albumId != albumId) item,
+        if (item.albumId != albumId || item.source != source) item,
     ];
     await _progress.writeAsString(
       jsonEncode([for (final item in next) item.toJson()]),
     );
+  }
+
+  Future<void> clearProgress() async {
+    await _progress.writeAsString(jsonEncode([]));
+  }
+
+  Future<ReaderSettings> readerSettings() async {
+    try {
+      final data = jsonDecode(await _readerSettings.readAsString());
+      return ReaderSettings.fromJson(data);
+    } catch (_) {
+      return const ReaderSettings();
+    }
+  }
+
+  Future<void> saveReaderSettings(ReaderSettings settings) async {
+    await _readerSettings.writeAsString(jsonEncode(settings.toJson()));
   }
 
   List<String> _hosts(Object? value) => [

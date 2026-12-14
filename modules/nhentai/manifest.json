@@ -1,0 +1,15 @@
+{
+  "id": "nhentai",
+  "name": "nhentai",
+  "version": "1.0.1",
+  "description": "漫画站源，安装后在漫画页切换。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "kind": "comic",
+  "allowEmptyCatalog": true,
+  "hosts": [
+    "nhentai.net",
+    "*.nhentai.net"
+  ]
+}

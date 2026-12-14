@@ -8,10 +8,12 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../app_build.dart';
 import '../app_device.dart';
+import '../comic/comic_controller.dart';
 import '../core_bridge.dart';
 import '../local_store.dart';
 import '../theme_color.dart';
 import 'app_scope.dart';
+import 'comic/comic_context.dart';
 import 'cover_blur.dart';
 import 'device_registration.dart';
 import 'shell/app_shell.dart';
@@ -54,6 +56,8 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   (Color, bool, bool)? _themeKey;
   CoverBlur? _coverBlur;
   late (ThemeData, ThemeData) _themes;
+  ComicController? _comic;
+  int? _comicEpoch;
 
   @override
   void initState() {
@@ -75,6 +79,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
       ..removeEarlyKeyEventHandler(_scrollPage)
       ..removeLateKeyEventHandler(_escape);
     WidgetsBinding.instance.removeObserver(this);
+    _comic?.dispose();
     super.dispose();
   }
 
@@ -255,6 +260,16 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
     return _shell!;
   }
 
+  ComicController _comicController(int epoch) {
+    if (_comic == null || _comicEpoch != epoch) {
+      final previous = _comic;
+      _comicEpoch = epoch;
+      _comic = ComicController();
+      previous?.dispose();
+    }
+    return _comic!;
+  }
+
   void _resetRoutes(LocalStore? store) {
     final epoch = store?.profileEpoch;
     if (epoch == _profileEpoch) return;
@@ -268,6 +283,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
 
   Widget _application(LocalStore? store) {
     _resetRoutes(store);
+    final comic = _comicController(store?.profileEpoch ?? 0);
     final formFactor = switch (store?.displayMode) {
       'television' => FormFactor.television,
       'phone' => FormFactor.phone,
@@ -339,34 +355,37 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
               formFactor: formFactor,
               systemColorAvailable: _systemColor != null,
               version: widget.version,
-              child: CoverBlurScope(
-                mode: coverBlur,
-                enabled: !television && (store?.blurCoversButton ?? false),
-                everywhere: store?.blurAllCovers ?? false,
-                onToggle: () => setState(
-                  () => _coverBlur = coverBlur == CoverBlur.off
-                      ? CoverBlur.all
-                      : CoverBlur.off,
-                ),
-                child: Builder(
-                  builder: (context) {
-                    final phone =
-                        AppScope.formFactorOf(context) == FormFactor.phone;
-                    if (phone != _phone) {
-                      _phone = phone;
-                      unawaited(AppDevice.setPhoneMode(phone));
-                    }
-                    return FocusOutlineMotion(
-                      child: FocusOutlineLayer(
-                        child: FocusTraversalGroup(
-                          policy: ReadingOrderTraversalPolicy(
-                            requestFocusCallback: revealFocus,
+              child: ComicContext(
+                controller: comic,
+                child: CoverBlurScope(
+                  mode: coverBlur,
+                  enabled: !television && (store?.blurCoversButton ?? false),
+                  everywhere: store?.blurAllCovers ?? false,
+                  onToggle: () => setState(
+                    () => _coverBlur = coverBlur == CoverBlur.off
+                        ? CoverBlur.all
+                        : CoverBlur.off,
+                  ),
+                  child: Builder(
+                    builder: (context) {
+                      final phone =
+                          AppScope.formFactorOf(context) == FormFactor.phone;
+                      if (phone != _phone) {
+                        _phone = phone;
+                        unawaited(AppDevice.setPhoneMode(phone));
+                      }
+                      return FocusOutlineMotion(
+                        child: FocusOutlineLayer(
+                          child: FocusTraversalGroup(
+                            policy: ReadingOrderTraversalPolicy(
+                              requestFocusCallback: revealFocus,
+                            ),
+                            child: child!,
                           ),
-                          child: child!,
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),

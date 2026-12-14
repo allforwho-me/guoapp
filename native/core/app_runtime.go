@@ -681,17 +681,21 @@ func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput
 }
 
 func (engine *nativeEngine) comicInvoke(ctx context.Context, input nativeInput) (any, error) {
+	if input.Command == "sources" {
+		return map[string]any{"items": engine.comicSourceList()}, nil
+	}
 	id := strings.TrimSpace(input.Source)
 	if id == "" {
 		id = "jmcomic"
 	}
+	descriptor, found := registeredDescriptor(id)
 	provider, ok := engine.downloader.provider(id)
-	if !ok {
-		return nil, errors.New("还没有安装禁漫天堂")
+	if !found || descriptor.Kind != "comic" || !ok {
+		return nil, errors.New("还没有安装这个漫画站源")
 	}
 	script, ok := provider.(*jsProvider)
 	if !ok {
-		return nil, errors.New("还没有安装禁漫天堂")
+		return nil, errors.New("还没有安装这个漫画站源")
 	}
 	var result map[string]any
 	var err error
@@ -718,4 +722,18 @@ func (engine *nativeEngine) comicInvoke(ctx context.Context, input nativeInput) 
 		result = map[string]any{}
 	}
 	return result, nil
+}
+
+func (engine *nativeEngine) comicSourceList() []map[string]any {
+	items := make([]map[string]any, 0)
+	for _, descriptor := range registeredDescriptors() {
+		if descriptor.Kind != "comic" || !nativeSourceAvailable(descriptor.ID) {
+			continue
+		}
+		items = append(items, map[string]any{
+			"id": descriptor.ID, "name": descriptor.Name,
+			"description": descriptor.Description, "adult": descriptor.Adult,
+		})
+	}
+	return items
 }

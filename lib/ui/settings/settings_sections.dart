@@ -570,39 +570,15 @@ class SettingsSection extends StatelessWidget {
     final groups = <String, String>{
       for (final site in SourceSite.allValues) site.groupId: site.groupName,
     };
-    if (groups.isEmpty) return const [];
     return [
       const _Note('站源单独设置后，该站源的请求、播放与下载优先使用这里的方式'),
-      SettingsCard(
-        children: [
-          for (final MapEntry(key: group, value: name) in groups.entries) ...[
-            ValueTile<String>(
-              title: name,
-              options: _sourceProxyModes,
-              value: settings.sourceProxies[group]?.mode ?? 'follow',
-              onChanged: editable
-                  ? (value) => switch (value) {
-                      'manual' => _editSourceProxy(context, settings, group),
-                      'follow' => _saveResource(
-                        context,
-                        settings.withSourceProxy(group, null),
-                      ),
-                      _ => _saveResource(
-                        context,
-                        settings.withSourceProxy(group, SourceProxy(value)),
-                      ),
-                    }
-                  : null,
-            ),
-            if (settings.sourceProxies[group]?.mode == 'manual')
-              SettingsTile(
-                title: '$name · 代理地址',
-                value: '已设置',
-                enabled: editable,
-                onTap: () => _editSourceProxy(context, settings, group),
-              ),
-          ],
-        ],
+      _SourceProxyCard(
+        repository: editor.repository,
+        baseGroups: groups,
+        settings: settings,
+        editable: editable,
+        save: _saveResource,
+        editManual: _editSourceProxy,
       ),
     ];
   }
@@ -707,6 +683,106 @@ class SettingsSection extends StatelessWidget {
     ),
     _BackupCard(store: store),
   ];
+}
+
+/// 「按站源」代理列表：合并视频站源与漫画站源。
+///
+/// 漫画站源（kind == "comic"）不在 [SourceSite] 注册表里，它们走独立的
+/// `comicInvoke("sources")` 通道，代理分组键为站源 id，因此这里单独异步
+/// 拉取并合并到同一张卡片中展示。
+class _SourceProxyCard extends StatefulWidget {
+  const _SourceProxyCard({
+    required this.repository,
+    required this.baseGroups,
+    required this.settings,
+    required this.editable,
+    required this.save,
+    required this.editManual,
+  });
+
+  final AppRepository repository;
+  final Map<String, String> baseGroups;
+  final ResourceSettings settings;
+  final bool editable;
+  final Future<void> Function(BuildContext, ResourceSettings) save;
+  final Future<void> Function(BuildContext, ResourceSettings, String) editManual;
+
+  @override
+  State<_SourceProxyCard> createState() => _SourceProxyCardState();
+}
+
+class _SourceProxyCardState extends State<_SourceProxyCard> {
+  late final Future<Map<String, String>> _groups;
+
+  @override
+  void initState() {
+    super.initState();
+    _groups = _comicGroups();
+  }
+
+  Future<Map<String, String>> _comicGroups() async {
+    try {
+      final data = await widget.repository.comicInvoke('sources');
+      final items = data['items'];
+      if (items is! List) return const {};
+      return {
+        for (final item in items)
+          if (item is Map && (item['id']?.toString().isNotEmpty ?? false))
+            item['id'].toString(): (item['name']?.toString().isNotEmpty ?? false)
+                ? item['name'].toString()
+                : item['id'].toString(),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = widget.settings;
+    final editable = widget.editable;
+    return FutureBuilder<Map<String, String>>(
+      future: _groups,
+      builder: (context, snapshot) {
+        final groups = <String, String>{
+          ...widget.baseGroups,
+          ...?snapshot.data,
+        };
+        if (groups.isEmpty) return const SizedBox.shrink();
+        return SettingsCard(
+          children: [
+            for (final MapEntry(key: group, value: name) in groups.entries) ...[
+              ValueTile<String>(
+                title: name,
+                options: _sourceProxyModes,
+                value: settings.sourceProxies[group]?.mode ?? 'follow',
+                onChanged: editable
+                    ? (value) => switch (value) {
+                        'manual' => widget.editManual(context, settings, group),
+                        'follow' => widget.save(
+                          context,
+                          settings.withSourceProxy(group, null),
+                        ),
+                        _ => widget.save(
+                          context,
+                          settings.withSourceProxy(group, SourceProxy(value)),
+                        ),
+                      }
+                    : null,
+              ),
+              if (settings.sourceProxies[group]?.mode == 'manual')
+                SettingsTile(
+                  title: '$name · 代理地址',
+                  value: '已设置',
+                  enabled: editable,
+                  onTap: () => widget.editManual(context, settings, group),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _UpdateCheckTile extends StatefulWidget {

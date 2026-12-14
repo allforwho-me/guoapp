@@ -1,0 +1,23 @@
+{
+  "id": "drmh",
+  "name": "大人漫画",
+  "version": "1.0.0",
+  "description": "漫画站源，安装后在漫画页切换。",
+  "runtime": "js",
+  "api": 1,
+  "adult": true,
+  "kind": "comic",
+  "allowEmptyCatalog": true,
+  "browserFingerprint": true,
+  "aliases": [
+    "drmh3.com",
+    "www.drmh3.com"
+  ],
+  "baseUrl": "https://drmh3.com",
+  "hosts": [
+    "drmh3.com",
+    "*.drmh3.com",
+    "18rouman.vip",
+    "*.18rouman.vip"
+  ]
+}

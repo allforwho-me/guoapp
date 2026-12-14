@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../comic/blocklist.dart';
+import '../../comic/comic_controller.dart';
+import '../../comic/comic_store.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../../source_modules.dart';
 import '../../watch_history.dart';
 import '../app_scope.dart';
+import '../comic/comic_context.dart';
+import '../comic/comic_reader_page.dart';
 import '../detail/detail_page.dart';
 import '../settings/settings_rows.dart';
 import '../shell/app_shell.dart';
@@ -16,6 +23,8 @@ import '../widgets/motion/motion_widgets.dart';
 import '../widgets/page_header.dart';
 import '../widgets/search_field.dart';
 import '../widgets/status_view.dart';
+import '../comic/comic_source.dart';
+import 'comic_history_section.dart';
 
 typedef _View = ({
   List<WatchEntry> history,
@@ -42,11 +51,20 @@ class _HistoryPageState extends State<HistoryPage> {
   final _entered = <Object>{};
   var _source = '';
   Set<String>? _selection;
+  var _showComic = false;
 
   @override
   void initState() {
     super.initState();
     if (!widget.root) _keepFocus(_firstPoster);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(
+      ComicContext.of(context).ensureStarted(AppScope.of(context).repository),
+    );
   }
 
   @override
@@ -128,40 +146,44 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.store, _query]),
-    builder: (context, _) {
-      final history = widget.store.history;
-      final sources = watchedSources(history);
-      final source = sources.any((site) => site.id == _source) ? _source : '';
-      final shown = [
-        for (final entry in history)
-          if ((source.isEmpty || entry.drama.source == source) &&
-              matchesWatchTitle(entry, _query.text))
-            entry,
-      ];
-      final view = (
-        history: history,
-        sources: sources,
-        source: source,
-        shown: shown,
-        selection: _selection?.intersection({
-          for (final entry in shown) entry.drama.id,
-        }),
-      );
-      return PopScope(
-        canPop: _selection == null,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _finishEditing();
-        },
-        child: switch (AppScope.formFactorOf(context)) {
-          FormFactor.phone => _phone(context, view),
-          FormFactor.pad || FormFactor.window => _wide(context, view),
-          FormFactor.television => _television(context, view),
-        },
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final comic = ComicContext.maybeOf(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.store, _query]),
+      builder: (context, _) {
+        if (_showComic) return _comicScaffold(comic);
+        final history = widget.store.history;
+        final sources = watchedSources(history);
+        final source = sources.any((site) => site.id == _source) ? _source : '';
+        final shown = [
+          for (final entry in history)
+            if ((source.isEmpty || entry.drama.source == source) &&
+                matchesWatchTitle(entry, _query.text))
+              entry,
+        ];
+        final view = (
+          history: history,
+          sources: sources,
+          source: source,
+          shown: shown,
+          selection: _selection?.intersection({
+            for (final entry in shown) entry.drama.id,
+          }),
+        );
+        return PopScope(
+          canPop: _selection == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _finishEditing();
+          },
+          child: switch (AppScope.formFactorOf(context)) {
+            FormFactor.phone => _phone(context, view),
+            FormFactor.pad || FormFactor.window => _wide(context, view),
+            FormFactor.television => _television(context, view),
+          },
+        );
+      },
+    );
+  }
 
   Set<String> _ids(_View view) => {
     for (final entry in view.shown) entry.drama.id,
@@ -308,6 +330,304 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  Widget _segment() => SegmentedButton<bool>(
+    segments: const [
+      ButtonSegment(
+        value: false,
+        label: Text('影视'),
+        icon: Icon(Icons.movie_outlined),
+      ),
+      ButtonSegment(
+        value: true,
+        label: Text('漫画'),
+        icon: Icon(Icons.menu_book_outlined),
+      ),
+    ],
+    selected: {_showComic},
+    showSelectedIcon: false,
+    onSelectionChanged: (selection) => setState(() {
+      _showComic = selection.first;
+      _selection = null;
+    }),
+  );
+
+  Widget _comicSearch({double height = 40, FocusNode? focusNode}) =>
+      SearchField(
+        hint: '搜索漫画记录',
+        controller: _query,
+        focusNode: focusNode,
+        height: height,
+        onSubmitted: (_) {},
+        letterKeyboard: widget.store.televisionKeyboard,
+      );
+
+  List<Widget> _comicActions(List<ComicProgress> progress) => [
+    const ComicSourceButton(),
+    _clearComicButton(progress),
+  ];
+
+  Widget _clearComicButton(List<ComicProgress> progress) => _textButton(
+    '清空漫画',
+    progress.isEmpty ? null : () => unawaited(_clearComic()),
+    icon: Icons.delete_outline_rounded,
+  );
+
+  Future<void> _openComic(ComicProgress row) async {
+    final comic = ComicContext.of(context);
+    final client = comic.client;
+    if (client == null) return;
+    await openPage<void>(
+      context,
+      (_) => ComicReaderPage(
+        client: client,
+        albumId: row.albumId,
+        chapterId: row.chapterId,
+        title: row.title,
+        initialPage: row.page,
+      ),
+    );
+    if (!mounted) return;
+    await comic.reload();
+  }
+
+  Future<void> _forgetComic(ComicProgress row) async {
+    final colors = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除这条漫画记录？'),
+        content: const Text('收藏不受影响。'),
+        actions: [
+          FocusRing(
+            radius: 20,
+            child: TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+          ),
+          FocusRing(
+            radius: 20,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('删除'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ComicContext.of(context).forget(row.albumId, source: row.source);
+  }
+
+  Future<void> _clearComic() async {
+    final colors = Theme.of(context).colorScheme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清空漫画记录？'),
+        content: const Text('将删除全部漫画观看记录，收藏不受影响。'),
+        actions: [
+          FocusRing(
+            radius: 20,
+            child: TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+          ),
+          FocusRing(
+            radius: 20,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('清空'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ComicContext.of(context).clearProgress();
+  }
+
+  Widget _comicScaffold(ComicController? comic) {
+    final progress = comic == null
+        ? const <ComicProgress>[]
+        : [
+            for (final row in comic.progress)
+              if (row.source == comic.sourceId && !comicBlocked([row.title]))
+                row,
+          ];
+    final body = comic == null
+        ? const StatusView(icon: Icons.cloud_off_rounded, title: '漫画功能不可用')
+        : _comicStatusBody(comic) ??
+              ComicHistorySection(
+                progress: progress,
+                query: _query.text,
+                onOpen: _openComic,
+                onForget: _forgetComic,
+              );
+    return switch (AppScope.formFactorOf(context)) {
+      FormFactor.phone => _phoneComic(progress, body),
+      FormFactor.pad || FormFactor.window => _wideComic(progress, body),
+      FormFactor.television => _televisionComic(progress, body),
+    };
+  }
+
+  Widget? _comicStatusBody(ComicController comic) {
+    if (comic.status == ComicStatus.missing) {
+      return StatusView(
+        icon: Icons.download_rounded,
+        title: '还没有安装漫画站源',
+        message: '到我的 › 模块 › 在线仓库下载后再打开。',
+        action: '重新检查',
+        onAction: () => unawaited(comic.retry()),
+      );
+    }
+    if (comic.status == ComicStatus.failed) {
+      return StatusView(
+        icon: Icons.cloud_off_rounded,
+        title: '漫画站暂时连不上',
+        message: '过一会儿再试。',
+        action: '重试',
+        onAction: () => unawaited(comic.retry()),
+      );
+    }
+    if (comic.status == ComicStatus.loading || comic.client == null) {
+      return const StatusView.loading(title: '正在连接漫画站');
+    }
+    return null;
+  }
+
+  Widget _phoneComic(List<ComicProgress> progress, Widget body) => Scaffold(
+    appBar: widget.root
+        ? null
+        : AppBar(
+            title: const Text('漫画记录'),
+            actions: _comicActions(progress),
+          ),
+    body: SafeArea(
+      top: widget.root,
+      bottom: false,
+      child: _comicContent(
+        progress,
+        inset: 16,
+        titleBar: widget.root
+            ? PageHeader(title: '漫画记录', actions: _comicActions(progress))
+            : const SizedBox.shrink(),
+        body: body,
+      ),
+    ),
+  );
+
+  Widget _wideComic(List<ComicProgress> progress, Widget body) => Scaffold(
+    body: SafeArea(
+      bottom: false,
+      child: _comicContent(
+        progress,
+        inset: 24,
+        titleBar: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 24, 8),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              spacing: 8,
+              children: [
+                if (widget.root)
+                  const SizedBox(width: 8)
+                else
+                  const BackButton(),
+                Expanded(
+                  child: Text(
+                    '漫画记录',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                ..._comicActions(progress),
+              ],
+            ),
+          ),
+        ),
+        body: body,
+      ),
+    ),
+  );
+
+  Widget _televisionComic(List<ComicProgress> progress, Widget body) =>
+      Scaffold(
+        body: SafeArea(
+          child: _comicContent(
+            progress,
+            inset: televisionInset,
+            top: 27,
+            titleBar: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                televisionInset,
+                0,
+                televisionInset,
+                8,
+              ),
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '漫画记录',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    ..._comicActions(progress),
+                  ],
+                ),
+              ),
+            ),
+            body: body,
+          ),
+        ),
+      );
+
+  Widget _comicContent(
+    List<ComicProgress> progress, {
+    required double inset,
+    double top = 0,
+    required Widget titleBar,
+    required Widget body,
+  }) => Column(
+    children: [
+      if (top > 0) SizedBox(height: top),
+      titleBar,
+      Padding(
+        padding: EdgeInsets.fromLTRB(inset, 4, inset, 8),
+        child: Align(alignment: Alignment.centerLeft, child: _segment()),
+      ),
+      Padding(
+        padding: EdgeInsets.fromLTRB(inset, 0, inset, 8),
+        child: _comicSearch(),
+      ),
+      Expanded(child: body),
+    ],
+  );
+
   Widget _phone(BuildContext context, _View view) {
     final selection = view.selection;
     final root = widget.root;
@@ -370,6 +690,14 @@ class _HistoryPageState extends State<HistoryPage> {
                         ],
                       ),
               ),
+            if (selection == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _segment(),
+                ),
+              ),
             Padding(
               padding: EdgeInsets.fromLTRB(16, root ? 0 : 4, 16, 8),
               child: _search(),
@@ -430,6 +758,11 @@ class _HistoryPageState extends State<HistoryPage> {
               ),
             ),
           ),
+          if (view.selection == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
+              child: Align(alignment: Alignment.centerLeft, child: _segment()),
+            ),
           ?_sources(view, inset: 24),
         ],
       ),
@@ -469,6 +802,16 @@ class _HistoryPageState extends State<HistoryPage> {
               ),
             ),
           ),
+          if (view.selection == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                televisionInset,
+                4,
+                televisionInset,
+                8,
+              ),
+              child: Align(alignment: Alignment.centerLeft, child: _segment()),
+            ),
           ?_sources(view, inset: televisionInset),
         ],
       ),

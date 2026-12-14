@@ -1,0 +1,22 @@
+{
+  "id": "baozi",
+  "name": "包子漫画",
+  "version": "1.0.0",
+  "description": "中文漫画站源，安装后在漫画页切换。",
+  "runtime": "js",
+  "api": 1,
+  "adult": false,
+  "kind": "comic",
+  "allowEmptyCatalog": true,
+  "hosts": [
+    "*.bzmgcn.com",
+    "*.baozimhcn.com",
+    "*.webmota.com",
+    "*.kukuc.co",
+    "*.twmanga.com",
+    "*.dinnerku.com",
+    "*.baozimh.com",
+    "*.baozicdn.com",
+    "*.bzcdn.net"
+  ]
+}

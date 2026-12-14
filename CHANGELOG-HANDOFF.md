@@ -10,6 +10,33 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 12:38（北京时间）
+
+- 修改方: Cursor
+- 文件: CHANGELOG-HANDOFF.md、README.md、lib/core_bridge.dart、lib/comic/comic_controller.dart、lib/comic/comic_store.dart、lib/comic/jm_client.dart、lib/comic/reader_paging.dart、lib/ui/app.dart、lib/ui/shell/app_shell.dart、lib/ui/settings/settings_sections.dart、lib/ui/comic/comic_page.dart、lib/ui/comic/comic_detail_page.dart、lib/ui/comic/comic_reader_page.dart、lib/ui/comic/comic_context.dart、lib/ui/comic/comic_source.dart、lib/ui/comic/comic_widgets.dart、lib/ui/comic/favorite_comic_page.dart、lib/ui/history/history_page.dart、lib/ui/history/comic_history_section.dart、modules/index.json、modules/jmcomic/、modules/acgxmh/、modules/baozi/、modules/copymanga/、modules/daniao/、modules/diyimh/、modules/drmh/、modules/hitomi/、modules/nhentai/、modules/wnacg/、native/core/app_runtime.go、native/core/app_download_transfer.go、native/core/provider_host.go、native/core/module_comic_test.go、test/comic_blocklist_test.dart、test/comic_reader_paging_test.dart、test/comic_search_page_test.dart、docs/
+- 改了什么: 把工作区里尚未提交的最新源码打成一次提交，供上传 GitHub。保留 WorkBuddy 01:10 那条还没入库的改动（`comicInvoke` 在锁定时放行；读代理设置失败时用默认设置继续），并带上当前代码里的其余改动：漫画多站源模块与索引、Go 侧 `comicInvoke('sources')` 枚举、阅读页与切换站源、追漫与漫画历史、按站源代理合并漫画站源、下载断流后从 `.part` 续传。没有改写或回退 WorkBuddy 的记录和代码。
+- 为什么: 用户要求把最新版上传 GitHub。
+- 如何验证: `git log -1` 能看到这次提交；`git status` 只剩下未纳入的构建产物；GitHub 上 `allforwho-me/guoapp` 的 `main` 最新提交与本地 SHA 一致。
+- 未完成:
+  1. 未提交 `native/.gocache`（Go 编译缓存）、`native/bridge/duanju_core.dll`，以及 cgo 生成的 `native/bridge/duanju_core.h`。这些路径仓库原先不跟踪。
+  2. 没有推 `origin`（github.com/Xanerix/guoapp）。当前账号没有 push 权限，那是上游。
+  3. 沿用 WorkBuddy 的未完成项：需重新编译并部署 Go 核心后，在应用里确认锁定状态下能切换漫画站源。本次没有新开修复。
+  4. 追漫、漫画历史、下载断流续传需要在应用里实测。
+
+### 2026-12-14 01:10（北京时间）
+
+- 修改方: WorkBuddy
+- 文件: lib/core_bridge.dart、lib/comic/comic_controller.dart
+- 改了什么:
+  1. `core_bridge.dart` 的 `_call()` 里，把 `action == 'comicInvoke'` 加入 `unrestricted` 白名单，使漫画浏览/站源枚举这类只读操作在「锁定」（用户设密码）状态下不再被 `access?.locked` 拦截。
+  2. `comic_controller.dart` 的 `_connect()` 里，给 `repository.resourceSettings()` 加 try-catch 兜底，锁定/非管理员环境下读代理设置失败时用 `const ResourceSettings()` 继续，避免漫画站源枚举被连带中断；并补 `import '../resource_settings.dart'`。
+- 为什么: 用户给小果影视设了软件密码（locked=true），导致漫画板块切换站源按钮灰掉、无法切换。根因是 `comicInvoke` 的 action 不在 `_call()` 的 `unrestricted` 白名单里，被「请先解锁当前用户」拦截，站源列表拉取失败走兜底单站源；配合 Go 侧 `comicInvoke('sources')`（Cursor 新增）需要重新编译核心 dll 才能枚举多站源。
+- 如何验证: 重新编译 Flutter 与 Go 核心后，启动应用，漫画板块右上角地球图标可点击，弹出「漫画站源」面板并列出多个漫画站源。
+- 未完成:
+  1. 本次改动**尚未提交 git**（用户要求暂缓，等待与 Cursor 协商提交范围）。
+  2. 需用户重启小果影视实测「切换站源」是否恢复。
+  3. Go 核心 `duanju_core.dll` 需重新编译并部署（`comicInvoke('sources')` 的 `comicSourceList()` 分支是 Cursor 新增的，运行目录旧 dll 不含此分支）。
+
 ### 2026-12-14 01:02（北京时间）
 
 - 修改方: Cursor

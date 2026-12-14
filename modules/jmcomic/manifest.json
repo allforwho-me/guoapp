@@ -1,7 +1,7 @@
 {
   "id": "jmcomic",
   "name": "禁漫天堂",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "漫画阅读页使用的站源，安装后在漫画页打开。",
   "runtime": "js",
   "api": 1,

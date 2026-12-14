@@ -142,13 +142,14 @@ func (d *Downloader) Fetch(ctx context.Context, input HTTPRequest) (HTTPResponse
 	for name, value := range input.Header {
 		request.Header.Set(name, value)
 	}
+	loopback := request.URL != nil && (request.URL.Hostname() == "127.0.0.1" || request.URL.Hostname() == "localhost" || request.URL.Hostname() == "::1")
 	if input.Ticket != 0 {
 		release, reserved := d.takeReservation(input.Ticket)
 		if !reserved {
 			return HTTPResponse{}, errors.New("站源请求名额已失效")
 		}
 		defer release()
-	} else if d.limiter != nil {
+	} else if d.limiter != nil && !loopback {
 		release, err := d.limiter.acquire(ctx, request)
 		if err != nil {
 			return HTTPResponse{}, err

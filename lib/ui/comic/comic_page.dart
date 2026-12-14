@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../core_bridge.dart';
 import '../../comic/blocklist.dart';
+import '../../comic/comic_controller.dart';
 import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
 import '../app_scope.dart';
@@ -12,8 +11,11 @@ import '../shell/app_shell.dart';
 import '../widgets/page_header.dart';
 import '../widgets/search_field.dart';
 import '../widgets/status_view.dart';
+import 'comic_context.dart';
 import 'comic_detail_page.dart';
+import 'comic_source.dart';
 import 'comic_reader_page.dart';
+import 'comic_widgets.dart';
 
 class ComicPage extends StatefulWidget {
   const ComicPage({super.key});
@@ -23,63 +25,77 @@ class ComicPage extends StatefulWidget {
 }
 
 class _ComicPageState extends State<ComicPage> {
-  JmClient? _client;
+  final _search = TextEditingController();
   final _books = <ComicBook>[];
   var _query = '';
   var _order = 'mr';
+  var _scope = 'title';
+  var _shelf = 'browse';
   var _page = 1;
   var _loading = true;
   var _more = false;
+  var _filling = false;
+  var _generation = 0;
   var _failed = false;
-  var _missing = false;
+  var _loadedSource = '';
   String? _message;
-  List<ComicProgress> _recent = const [];
-  var _opening = false;
+
+  ComicController get _comic => ComicContext.of(context);
+
+  List<ComicFavorite> get _favorites => [
+    for (final row in _comic.favorites)
+      if (row.source == _comic.sourceId &&
+          !comicBlocked([row.title, row.author, ...row.tags]))
+        row,
+  ];
+
+  Set<String> get _favoriteIds => {for (final row in _favorites) row.id};
+
+  List<ComicProgress> get _recent => [
+    for (final row in _comic.progress)
+      if (row.source == _comic.sourceId && !comicBlocked([row.title])) row,
+  ];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_opening || _client != null) return;
-    _opening = true;
-    final repository = AppScope.of(context).repository;
-    unawaited(_start(repository));
+    final comic = ComicContext.of(context);
+    unawaited(_bootstrap(comic));
   }
 
-  Future<void> _start(AppRepository repository) async {
-    final store = await ComicStore.open();
-    final settings = await repository.resourceSettings();
-    final proxy = await ComicProxy.resolve(settings);
+  Future<void> _bootstrap(ComicController comic) async {
+    final repository = AppScope.of(context).repository;
+    await comic.ensureStarted(repository);
     if (!mounted) return;
-    try {
-      await repository.comicInvoke('ping');
-    } on AppFailure catch (error) {
-      if (!mounted) return;
-      final missing = error.message.contains('还没有安装');
-      setState(() {
-        _missing = missing;
-        _failed = !missing;
-        _loading = false;
-      });
-      return;
+    if (comic.status == ComicStatus.ready &&
+        comic.sourceId != _loadedSource &&
+        _shelf == 'browse') {
+      await _reload();
     }
-    if (!mounted) return;
-    final client = JmClient(store: store, repository: repository, proxy: proxy);
-    setState(() {
-      _client = client;
-      _missing = false;
-    });
-    await _reload();
   }
 
   @override
   void dispose() {
-    _client?.close();
+    _search.dispose();
     super.dispose();
   }
 
+  Future<void> _refresh() async {
+    await _comic.rescan();
+    if (!mounted) return;
+    await _reload();
+  }
+
   Future<void> _reload() async {
-    final client = _client;
+    final client = _comic.client;
     if (client == null) return;
+    final orders = _comic.orders;
+    if (orders.isNotEmpty && !orders.any((item) => item.id == _order)) {
+      _order = orders.first.id;
+    }
+    _loadedSource = _comic.sourceId;
+    final generation = ++_generation;
+    _filling = false;
     setState(() {
       _loading = true;
       _failed = false;
@@ -88,26 +104,30 @@ class _ComicPageState extends State<ComicPage> {
       _books.clear();
     });
     try {
-      final recent = await client.store.progress();
+      if (comicBlocked([_query])) {
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _loading = false;
+          _message = '这个搜索不能用';
+        });
+        return;
+      }
       final books = await client.search(_query, 1, order: _order);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
+      final fresh = comicFreshBooks(<ComicBook>[], _ordered(books));
       setState(() {
-        _recent = [
-          for (final row in recent)
-            if (!comicBlocked([row.title])) row,
-        ];
-        _books.addAll(books);
-        _more = books.isNotEmpty;
+        _books.addAll(fresh);
+        _more = fresh.isNotEmpty;
         _loading = false;
       });
     } on ComicBlocked {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
         _message = '这个搜索不能用';
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _loading = false;
         _failed = true;
@@ -115,24 +135,143 @@ class _ComicPageState extends State<ComicPage> {
     }
   }
 
+  List<ComicBook> _ordered(List<ComicBook> books) {
+    if (_scope != 'tag' || _query.trim().isEmpty) return books;
+    final needle = _query.trim().toLowerCase();
+    final copy = [...books];
+    copy.sort((a, b) => _tagRank(a, needle).compareTo(_tagRank(b, needle)));
+    return copy;
+  }
+
+  int _tagRank(ComicBook book, String needle) {
+    final tags = [for (final tag in book.tags) tag.toLowerCase()];
+    if (tags.any((tag) => tag == needle)) return 0;
+    if (tags.any((tag) => tag.contains(needle))) return 1;
+    return 2;
+  }
+
+  void _scheduleMore() {
+    if (_filling || _loading || !_more || _shelf != 'browse') return;
+    _filling = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        _filling = false;
+        return;
+      }
+      unawaited(_morePages());
+    });
+  }
+
   Future<void> _morePages() async {
-    final client = _client;
-    if (client == null || !_more || _loading) return;
+    final client = _comic.client;
+    final generation = _generation;
+    if (client == null || !_more || _loading || _shelf != 'browse') {
+      if (generation == _generation) _filling = false;
+      return;
+    }
     final page = _page + 1;
     setState(() => _loading = true);
     try {
       final books = await client.search(_query, page, order: _order);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
+      final fresh = comicFreshBooks(_books, _ordered(books));
       setState(() {
         _page = page;
-        _books.addAll(books);
-        _more = books.isNotEmpty;
+        _books.addAll(fresh);
+        _more = fresh.isNotEmpty;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _loading = false);
+    } finally {
+      if (generation == _generation) _filling = false;
     }
+  }
+
+  void _submit(String value) {
+    _query = value.trim();
+    _shelf = 'browse';
+    unawaited(_reload());
+  }
+
+  void _searchTag(String tag) {
+    if (comicBlocked([tag])) {
+      setState(() {
+        _message = '这个搜索不能用';
+        _books.clear();
+        _loading = false;
+      });
+      return;
+    }
+    _scope = 'tag';
+    _shelf = 'browse';
+    _query = tag;
+    _search.text = tag;
+    unawaited(_reload());
+  }
+
+  Future<void> _toggleFavorite(ComicBook book) async {
+    final client = _comic.client;
+    if (client == null ||
+        book.id.isEmpty ||
+        comicBlocked([book.title, book.author, ...book.tags])) {
+      return;
+    }
+    final on = !_favoriteIds.contains(book.id);
+    await _comic.setFavorite(
+      ComicFavorite(
+        id: book.id,
+        title: book.title,
+        author: book.author,
+        cover: book.cover,
+        tags: book.tags,
+        at: DateTime.now().millisecondsSinceEpoch,
+        source: client.source,
+      ),
+      on,
+    );
+  }
+
+  Future<void> _openBook(ComicBook book) async {
+    final client = _comic.client;
+    if (client == null) return;
+    final tag = await openPage<String>(
+      context,
+      (_) => ComicDetailPage(client: client, book: book),
+    );
+    if (!mounted) return;
+    await _comic.reload();
+    if (tag != null && tag.isNotEmpty) _searchTag(tag);
+  }
+
+  List<String> _tagChoices() {
+    final counts = <String, int>{};
+    for (final book in _books) {
+      for (final tag in book.tags) {
+        if (comicBlocked([tag])) continue;
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    final names = counts.keys.toList()
+      ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0));
+    return names.take(24).toList();
+  }
+
+  List<ComicFavorite> get _shownFavorites {
+    final needle = _query.trim().toLowerCase();
+    return [
+      for (final row in _favorites)
+        if (needle.isEmpty ||
+            (_scope == 'tag'
+                ? row.tags.any((tag) => tag.toLowerCase().contains(needle))
+                : row.title.toLowerCase().contains(needle) ||
+                      row.author.toLowerCase().contains(needle) ||
+                      row.tags.any(
+                        (tag) => tag.toLowerCase().contains(needle),
+                      )))
+          row,
+    ];
   }
 
   @override
@@ -142,11 +281,14 @@ class _ComicPageState extends State<ComicPage> {
       child: Column(
         children: [
           PageHeader(
-            title: '漫画',
+            title: _comic.sourceName,
             actions: [
+              const ComicSourceButton(),
               IconButton(
                 tooltip: '刷新',
-                onPressed: _client == null ? null : _reload,
+                onPressed: _comic.client == null
+                    ? null
+                    : () => unawaited(_refresh()),
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],
@@ -154,11 +296,9 @@ class _ComicPageState extends State<ComicPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: SearchField(
-              hint: '搜索漫画',
-              onSubmitted: (value) {
-                _query = value.trim();
-                unawaited(_reload());
-              },
+              controller: _search,
+              hint: _scope == 'tag' ? '搜索标签' : '搜索书名或标签',
+              onSubmitted: _submit,
             ),
           ),
           Padding(
@@ -167,20 +307,39 @@ class _ComicPageState extends State<ComicPage> {
               alignment: Alignment.centerLeft,
               child: Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
+                  for (final item in const [('书名', 'title'), ('标签', 'tag')])
+                    ChoiceChip(
+                      label: Text(item.$1),
+                      selected: _scope == item.$2,
+                      onSelected: (_) {
+                        setState(() => _scope = item.$2);
+                        if (_shelf == 'browse') unawaited(_reload());
+                      },
+                    ),
                   for (final item in const [
-                    ('最新', 'mr'),
-                    ('人气', 'mv'),
-                    ('喜欢', 'tf'),
+                    ('浏览', 'browse'),
+                    ('收藏', 'favorite'),
                   ])
                     ChoiceChip(
                       label: Text(item.$1),
-                      selected: _order == item.$2,
+                      selected: _shelf == item.$2,
                       onSelected: (_) {
-                        _order = item.$2;
-                        unawaited(_reload());
+                        setState(() => _shelf = item.$2);
+                        if (_shelf == 'browse') unawaited(_reload());
                       },
                     ),
+                  if (_shelf == 'browse')
+                    for (final item in _comic.orders)
+                      ChoiceChip(
+                        label: Text(item.name),
+                        selected: _order == item.id,
+                        onSelected: (_) {
+                          _order = item.id;
+                          unawaited(_reload());
+                        },
+                      ),
                 ],
               ),
             ),
@@ -192,70 +351,59 @@ class _ComicPageState extends State<ComicPage> {
   }
 
   Widget _body() {
-    final client = _client;
-    if (_missing) {
+    final comic = _comic;
+    final client = comic.client;
+    if (comic.status == ComicStatus.missing) {
       return StatusView(
         icon: Icons.download_rounded,
-        title: '还没有安装禁漫天堂',
+        title: '还没有安装漫画站源',
         message: '到我的 › 模块 › 在线仓库下载后再打开。',
         action: '重新检查',
-        onAction: () {
-          setState(() {
-            _missing = false;
-            _failed = false;
-            _loading = true;
-            _opening = true;
-          });
-          unawaited(_start(AppScope.of(context).repository));
-        },
+        onAction: () => unawaited(comic.retry()),
       );
     }
-    if (_failed && _books.isEmpty) {
+    if (comic.status == ComicStatus.failed) {
       return StatusView(
         icon: Icons.cloud_off_rounded,
         title: '漫画站暂时连不上',
         message: '过一会儿再试。',
         action: '重试',
-        onAction: () {
-          if (client == null) {
-            setState(() {
-              _failed = false;
-              _loading = true;
-              _opening = true;
-            });
-            unawaited(_start(AppScope.of(context).repository));
-            return;
-          }
-          unawaited(_reload());
-        },
+        onAction: () => unawaited(comic.retry()),
       );
     }
-    if (client == null || (_loading && _books.isEmpty && _message == null)) {
+    if (_failed && _books.isEmpty && _shelf == 'browse') {
+      return StatusView(
+        icon: Icons.cloud_off_rounded,
+        title: '漫画站暂时连不上',
+        message: '过一会儿再试。',
+        action: '重试',
+        onAction: () => unawaited(_reload()),
+      );
+    }
+    if (client == null ||
+        (_loading &&
+            _books.isEmpty &&
+            _shelf == 'browse' &&
+            _message == null)) {
       return const StatusView.loading(title: '正在连接漫画站');
     }
-    if (_message != null && _books.isEmpty) {
+    if (_message != null && _books.isEmpty && _shelf == 'browse') {
       return StatusView(icon: Icons.block_rounded, title: _message!);
     }
+    if (_shelf == 'favorite') return _favoriteBody(client);
     if (_books.isEmpty) {
-      return const StatusView(
-        icon: Icons.menu_book_outlined,
-        title: '没有找到漫画',
-      );
+      return const StatusView(icon: Icons.menu_book_outlined, title: '没有找到漫画');
     }
+    final tags = _tagChoices();
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = switch (AppScope.formFactorOf(context)) {
-          FormFactor.phone => 3,
-          FormFactor.pad => 5,
-          FormFactor.television => 6,
-          FormFactor.window =>
-            (constraints.maxWidth / 180).floor().clamp(3, 8),
-        };
+        final columns = _columns(context, constraints.maxWidth);
         return CustomScrollView(
           primary: true,
           slivers: [
             if (_recent.isNotEmpty)
               SliverToBoxAdapter(child: _continue(context, client)),
+            if (tags.isNotEmpty) SliverToBoxAdapter(child: _tagRow(tags)),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               sliver: SliverGrid(
@@ -263,20 +411,100 @@ class _ComicPageState extends State<ComicPage> {
                   crossAxisCount: columns,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 16,
-                  childAspectRatio: 0.62,
+                  childAspectRatio: 0.54,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   if (index == _books.length) {
-                    if (_more && !_loading) unawaited(_morePages());
+                    _scheduleMore();
                     return const Center(child: CircularProgressIndicator());
                   }
-                  return _Card(book: _books[index], client: client);
+                  final book = _books[index];
+                  return _Card(
+                    book: book,
+                    client: client,
+                    saved: _favoriteIds.contains(book.id),
+                    onOpen: () => unawaited(_openBook(book)),
+                    onFavorite: () => unawaited(_toggleFavorite(book)),
+                    onTag: _searchTag,
+                  );
                 }, childCount: _books.length + (_more ? 1 : 0)),
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  Widget _favoriteBody(JmClient client) {
+    final rows = _shownFavorites;
+    if (_comic.status != ComicStatus.ready) {
+      return const StatusView.loading(title: '正在读取收藏');
+    }
+    if (rows.isEmpty) {
+      return const StatusView(
+        icon: Icons.bookmark_border_rounded,
+        title: '还没有收藏',
+        message: '在漫画封面上点书签，之后可以在这里打开。',
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _columns(context, constraints.maxWidth);
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 16,
+            childAspectRatio: 0.54,
+          ),
+          itemCount: rows.length,
+          itemBuilder: (context, index) {
+            final row = rows[index];
+            final book = ComicBook(
+              id: row.id,
+              title: row.title,
+              author: row.author,
+              tags: row.tags,
+              cover: row.cover,
+            );
+            return _Card(
+              book: book,
+              client: client,
+              saved: true,
+              onOpen: () => unawaited(_openBook(book)),
+              onFavorite: () => unawaited(_toggleFavorite(book)),
+              onTag: _searchTag,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  int _columns(BuildContext context, double width) {
+    return switch (AppScope.formFactorOf(context)) {
+      FormFactor.phone => 3,
+      FormFactor.pad => 5,
+      FormFactor.television => 6,
+      FormFactor.window => (width / 180).floor().clamp(3, 8),
+    };
+  }
+
+  Widget _tagRow(List<String> tags) {
+    return SizedBox(
+      height: 42,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        itemCount: tags.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final tag = tags[index];
+          return ActionChip(label: Text(tag), onPressed: () => _searchTag(tag));
+        },
+      ),
     );
   }
 
@@ -306,80 +534,97 @@ class _ComicPageState extends State<ComicPage> {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.book, required this.client});
+  const _Card({
+    required this.book,
+    required this.client,
+    required this.saved,
+    required this.onOpen,
+    required this.onFavorite,
+    required this.onTag,
+  });
+
   final ComicBook book;
   final JmClient client;
+  final bool saved;
+  final VoidCallback onOpen;
+  final VoidCallback onFavorite;
+  final ValueChanged<String> onTag;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => openPage(
-        context,
-        (_) => ComicDetailPage(client: client, book: book),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: ColoredBox(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: _Cover(client: client, url: book.cover),
+    final tag = book.tags.cast<String?>().firstWhere(
+      (item) => item != null && item.isNotEmpty && !comicBlocked([item]),
+      orElse: () => null,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: onOpen,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: ColoredBox(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
+                      child: ComicCover(client: client, url: book.cover),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: Material(
+                  color: Colors.black45,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onFavorite,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        saved
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
+        ),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: onOpen,
+          child: Text(
             book.title,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Cover extends StatefulWidget {
-  const _Cover({required this.client, required this.url});
-  final JmClient client;
-  final String url;
-
-  @override
-  State<_Cover> createState() => _CoverState();
-}
-
-class _CoverState extends State<_Cover> {
-  late final Future<Uint8List?> _image = _load();
-
-  Future<Uint8List?> _load() async {
-    try {
-      return await widget.client.loadCover(widget.url);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<Uint8List?>(
-      future: _image,
-      builder: (context, snapshot) {
-        final bytes = snapshot.data;
-        if (bytes == null) {
-          return const Center(child: Icon(Icons.menu_book_outlined));
-        }
-        return Image.memory(
-          bytes,
-          fit: BoxFit.cover,
-          width: double.infinity,
-          height: double.infinity,
-          gaplessPlayback: true,
-        );
-      },
+        ),
+        if (tag != null)
+          InkWell(
+            onTap: () => onTag(tag),
+            child: Text(
+              tag,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -1,0 +1,64 @@
+sequenceDiagram
+    participant U as 用户
+    participant S as AppShell
+    participant F as FavoriteComicPage
+    participant C as ComicController
+    participant ST as ComicStore
+    participant J as JmClient
+    participant D as ComicDetailPage
+    participant R as ComicReaderPage
+
+    U->>S: 点击「追漫」Tab
+    S->>F: _root(AppTab.favoriteComic)（IndexedStack 常驻）
+    F->>C: ensureStarted(repository)
+    alt 首次初始化
+        C->>ST: open()
+        ST-->>C: ComicStore
+        C->>C: resourceSettings() + ComicProxy.resolve()
+        C->>C: comicInvoke('ping')
+        alt ping 失败（未安装禁漫天堂）
+            C-->>F: notifyListeners(status=missing)
+            F-->>U: StatusView「还没有安装禁漫天堂」+ 重新检查 → retry()
+        else ping 成功
+            C->>J: new JmClient(store, repository, proxy)
+            C->>ST: favorites() + progress()
+            ST-->>C: favorites, progress
+            C-->>F: notifyListeners(status=ready)
+        end
+    end
+    F-->>U: 渲染收藏列表（封面/书名/作者/续读进度）
+    U->>F: 点击某部漫画
+    alt 有 progress（albumId 命中）
+        F->>R: openPage(ComicReaderPage(client, albumId, chapterId, title, initialPage))
+    else 无 progress
+        F->>D: openPage(ComicDetailPage(client, book))
+    end
+    R-->>F: 返回（阅读过程中已 remember 进度）
+    F->>C: reload()
+    C->>ST: favorites() + progress()
+    ST-->>C: 最新数据
+    C-->>F: notifyListeners（续读提示刷新）
+
+    Note over U,R: ===== 场景二：历史页切到漫画分区 =====
+
+    participant H as HistoryPage
+
+    H->>C: didChangeDependencies → ensureStarted(repository)
+    U->>H: 点击「漫画」SegmentedButton
+    H->>H: setState(_showComic=true)
+    H->>C: 响应式读取 progress（InheritedNotifier 依赖）
+    C-->>H: List~ComicProgress~
+    H-->>U: ComicHistorySection 按 WatchPeriod 分组渲染
+    U->>H: 点击某条漫画记录
+    H->>R: openPage(ComicReaderPage(albumId, chapterId, title, page))
+    R-->>H: 返回
+    H->>C: reload()
+    C->>ST: progress()
+    ST-->>C: 最新
+    C-->>H: notifyListeners
+    U->>H: 点「清空漫画」
+    H->>H: 确认弹窗
+    H->>C: clearProgress()
+    C->>ST: clearProgress() + progress()
+    ST-->>C: []
+    C-->>H: notifyListeners（空态）

@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:duanju_app/comic/blocklist.dart';
+import 'package:duanju_app/comic/comic_store.dart';
 import 'package:duanju_app/comic/image_decode.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -60,5 +62,59 @@ void main() {
     );
     expect(restored, isNotNull);
     expect(restored!.getPixel(0, 0).r, lessThan(restored.getPixel(0, 9).r));
+  });
+
+  test('favorite round trip keeps the fields used to open it again', () {
+    const row = ComicFavorite(
+      id: '12',
+      title: '示例',
+      author: '作者',
+      cover: 'https://example.invalid/a.jpg',
+      tags: ['校园', '全彩'],
+      at: 7,
+    );
+    final again = ComicFavorite.fromJson(row.toJson());
+    expect(again, isNotNull);
+    expect(again!.id, row.id);
+    expect(again.title, row.title);
+    expect(again.author, row.author);
+    expect(again.cover, row.cover);
+    expect(again.tags, row.tags);
+    expect(again.at, 7);
+    expect(again.source, 'jmcomic');
+    expect(ComicFavorite.fromJson({'title': '没有编号'}), isNull);
+  });
+
+  test('favorites from different sites keep the same book id', () async {
+    final directory = await Directory.systemTemp.createTemp('comic-sources');
+    final store = ComicStore(directory);
+    const shared = ComicFavorite(
+      id: '1',
+      title: '甲',
+      author: '',
+      cover: '',
+      tags: [],
+      at: 1,
+    );
+    await store.setFavorite(shared, true);
+    await store.setFavorite(
+      const ComicFavorite(
+        id: '1',
+        title: '乙',
+        author: '',
+        cover: '',
+        tags: [],
+        at: 2,
+        source: 'copymanga',
+      ),
+      true,
+    );
+    expect((await store.favorites()).map((row) => row.source).toSet(), {
+      'jmcomic',
+      'copymanga',
+    });
+    await store.setFavorite(shared, false);
+    expect((await store.favorites()).single.source, 'copymanga');
+    await directory.delete(recursive: true);
   });
 }

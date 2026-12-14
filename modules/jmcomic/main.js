@@ -219,8 +219,13 @@ function readAlbum(id, redirect) {
 function books(value) {
   const list = asList(value);
   const out = [];
+  const seen = {};
   for (let i = 0; i < list.length; i++) {
-    if (list[i] && typeof list[i] === "object") out.push(book(list[i], []));
+    if (!list[i] || typeof list[i] !== "object") continue;
+    const item = book(list[i], []);
+    if (!item.id || seen[item.id]) continue;
+    seen[item.id] = true;
+    out.push(item);
   }
   return out;
 }
@@ -268,12 +273,28 @@ function fileNames(images) {
   return out;
 }
 
+function labelOf(item) {
+  if (item == null) return "";
+  if (typeof item === "string") return item.trim();
+  if (typeof item === "number") return String(item);
+  if (typeof item === "object") {
+    return String(item.name || item.title || item.tag_name || "").trim();
+  }
+  return "";
+}
+
 function texts(value) {
   if (value == null) return [];
   if (typeof value === "string") {
     return value.split(/[\s,，]+/).map(function (item) { return item.trim(); }).filter(Boolean);
   }
-  return asList(value).map(function (item) { return String(item).trim(); }).filter(Boolean);
+  const out = [];
+  const list = asList(value);
+  for (let i = 0; i < list.length; i++) {
+    const name = labelOf(list[i]);
+    if (name && out.indexOf(name) < 0) out.push(name);
+  }
+  return out;
 }
 
 function scrambleId(chapterId, albumId) {

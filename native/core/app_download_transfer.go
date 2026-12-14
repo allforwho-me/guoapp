@@ -37,6 +37,10 @@ type nativeDownloadFileState struct {
 	Complete  bool   `json:"complete"`
 }
 
+// errNativeDownloadIncomplete 表示媒体流在传输过程中被上游中断（断流），
+// 属于可恢复错误：自动重试时应从已写入的 .part 大小续传，而不是直接判失败。
+var errNativeDownloadIncomplete = errors.New("媒体文件未接收完整，点击继续下载")
+
 func (manager *nativeDownloads) transferMedia(ctx context.Context, job nativeDownloadJob, media ProviderMedia) (nativeDownloadResult, error) {
 	ctx = providerMediaContext(ctx, media.Credentials)
 	bundle := nativeDownloadBundle{quality: media.Quality, playlists: map[string][]byte{}}
@@ -158,7 +162,7 @@ func (manager *nativeDownloads) downloadFile(ctx context.Context, address, refer
 	}
 	partial := target + ".part"
 	offset := int64(0)
-	if metadata.Validator != "" && !key {
+	if !key {
 		if info, err := os.Stat(partial); err == nil && info.Size() > 0 && (metadata.Total <= 0 || info.Size() <= metadata.Total) {
 			offset = info.Size()
 		}
@@ -166,11 +170,66 @@ func (manager *nativeDownloads) downloadFile(ctx context.Context, address, refer
 	for attempt := 0; attempt < 2; attempt++ {
 		size, restart, err := manager.downloadFileAttempt(ctx, address, referer, target, key, offset, metadata, progress)
 		if !restart {
+			// 断流这类可恢复错误：自动从已写入的 .part 大小续传重试，
+			// 避免用户手动点「继续」。致命错误（404/403/格式错误等）直接返回。
+			if errors.Is(err, errNativeDownloadIncomplete) {
+				if ctx.Err() != nil {
+					return size, err
+				}
+				size, err = manager.autoResume(ctx, address, referer, target, key, size, metadata, progress)
+			}
 			return size, err
 		}
 		offset, metadata = 0, nativeDownloadFileState{}
 	}
 	return 0, errors.New("服务器无法恢复下载，请重试")
+}
+
+// autoResume 在下载因上游断流而中断时，自动从当前 .part 大小续传重试。
+// 每次重试前重新读取 .part 的实际大小作为新 offset，并带递增延迟与次数上限，
+// 兼顾「自动下完」与「避免无限死循环」。用户暂停/删除时通过 ctx 及时退出。
+func (manager *nativeDownloads) autoResume(ctx context.Context, address, referer, target string, key bool, received int64, metadata nativeDownloadFileState, progress func(int64, int64)) (int64, error) {
+	const maxAutoResume = 20
+	base := 500 * time.Millisecond
+	for attempt := 1; attempt <= maxAutoResume; attempt++ {
+		if ctx.Err() != nil {
+			return received, ctx.Err()
+		}
+		// 重新读取 .part 的实际大小作为续传起点，并刷新最新 metadata（Total/Validator），
+		// 因为上一次 downloadFileAttempt 可能已经写盘了新的 total 与 validator。
+		offset := received
+		if info, err := os.Stat(target + ".part"); err == nil && info.Size() > 0 {
+			offset = info.Size()
+		}
+		if data, err := os.ReadFile(target + ".json"); err == nil {
+			var fresh nativeDownloadFileState
+			if json.Unmarshal(data, &fresh) == nil && fresh.URL == address {
+				metadata = fresh
+			}
+		}
+		// 已下满则尝试收尾，不再续传。
+		if metadata.Total > 0 && offset >= metadata.Total {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return received, ctx.Err()
+		case <-time.After(base * time.Duration(attempt)):
+		}
+		size, restart, err := manager.downloadFileAttempt(ctx, address, referer, target, key, offset, metadata, progress)
+		received = size
+		if restart {
+			// 服务器要求从头下（如资源已变化），交回 downloadFile 的 restart 分支处理。
+			return received, errNativeDownloadIncomplete
+		}
+		if err == nil {
+			return received, nil
+		}
+		if !errors.Is(err, errNativeDownloadIncomplete) {
+			return received, err
+		}
+	}
+	return received, errors.New("自动续传多次仍被中断，请稍后点击继续")
 }
 
 func (manager *nativeDownloads) downloadFileAttempt(ctx context.Context, address, referer, target string, key bool, offset int64, old nativeDownloadFileState, progress func(int64, int64)) (int64, bool, error) {
@@ -275,7 +334,7 @@ func (manager *nativeDownloads) downloadFileAttempt(ctx context.Context, address
 		}
 		if readErr != nil {
 			if readErr != io.EOF {
-				err = errors.New("媒体文件未接收完整，点击继续下载")
+				err = errNativeDownloadIncomplete
 			}
 			break
 		}
@@ -284,7 +343,7 @@ func (manager *nativeDownloads) downloadFileAttempt(ctx context.Context, address
 		err = requestCtx.Err()
 	}
 	if err == nil && (received == 0 || (total >= 0 && received != total)) {
-		err = errors.New("媒体文件未接收完整，点击继续下载")
+		err = errNativeDownloadIncomplete
 	}
 	if err == nil && key && received != 16 {
 		err = errors.New("视频密钥长度无效")

@@ -34,6 +34,26 @@ class ComicBook {
   bool get blocked => comicBlocked([title, author, ...tags]);
 }
 
+/// Books from the next page that are not already on screen.
+/// An empty result means this page repeated the previous one and scrolling
+/// should stop.
+List<ComicBook> comicFreshBooks(List<ComicBook> current, List<ComicBook> page) {
+  final seen = <String>{for (final book in current) comicBookKey(book)};
+  final fresh = <ComicBook>[];
+  for (final book in page) {
+    final key = comicBookKey(book);
+    if (key.isEmpty || !seen.add(key)) continue;
+    fresh.add(book);
+  }
+  return fresh;
+}
+
+String comicBookKey(ComicBook book) {
+  if (book.id.isNotEmpty) return 'id:${book.id}';
+  if (book.title.isEmpty && book.cover.isEmpty) return '';
+  return 'title:${book.title}\n${book.cover}';
+}
+
 class ComicChapterLink {
   const ComicChapterLink({
     required this.id,
@@ -127,6 +147,7 @@ class JmClient {
   JmClient({
     required this.store,
     required this.repository,
+    required this.source,
     ComicProxy? proxy,
   }) {
     final client = HttpClient();
@@ -146,14 +167,14 @@ class JmClient {
 
   final ComicStore store;
   final AppRepository repository;
+  final String source;
   final List<String> _image = [];
   String _cookie = '';
   String _referer = '';
   String _userAgent =
-      'Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) '
-      'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
-      'Chrome/91.0.4472.114 Safari/537.36';
-  String _requestedWith = 'com.JMComic3.app';
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  String _requestedWith = '';
   late final HttpClient _http;
 
   Future<List<ComicBook>> search(
@@ -167,6 +188,7 @@ class JmClient {
       page: page,
       query: query,
       category: order,
+      source: source,
     );
     _remember(data);
     final redirect = data['redirect']?.toString() ?? '';
@@ -178,7 +200,11 @@ class JmClient {
   }
 
   Future<ComicBook> album(String id) async {
-    final data = await repository.comicInvoke('album', query: id);
+    final data = await repository.comicInvoke(
+      'album',
+      query: id,
+      source: source,
+    );
     _remember(data);
     final book = _book(data['book']);
     if (book.blocked) throw const ComicBlocked();
@@ -190,6 +216,7 @@ class JmClient {
       'chapter',
       query: id,
       category: albumId,
+      source: source,
     );
     _remember(data);
     final raw = data['chapter'];
@@ -198,11 +225,12 @@ class JmClient {
     final title = row['title']?.toString() ?? '';
     final tags = _texts(row['tags']);
     if (comicBlocked([title, ...tags])) throw const ComicBlocked();
+    final scramble = int.tryParse(row['scrambleId']?.toString() ?? '');
     return ComicChapter(
       id: row['id']?.toString() ?? id,
       albumId: row['albumId']?.toString() ?? albumId,
       title: title,
-      scrambleId: int.tryParse(row['scrambleId']?.toString() ?? '') ?? 220980,
+      scrambleId: scramble ?? (source == 'jmcomic' ? 220980 : 0),
       pages: [
         for (final item in row['pages'] as List? ?? const [])
           if (item.toString().isNotEmpty) item.toString(),
@@ -218,6 +246,10 @@ class JmClient {
     final cached = await _readCache(url);
     if (cached != null) return cached;
     final bytes = await _bytes(url);
+    if (scrambleId <= 0) {
+      await _writeCache(url, bytes);
+      return bytes;
+    }
     final image = descrambleComic(
       bytes,
       comicSegmentCount(
@@ -322,7 +354,9 @@ class JmClient {
         final request = await _http.getUrl(target);
         request.headers.set(HttpHeaders.acceptHeader, 'image/*,*/*;q=0.8');
         request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-        request.headers.set('X-Requested-With', _requestedWith);
+        if (_requestedWith.isNotEmpty) {
+          request.headers.set('X-Requested-With', _requestedWith);
+        }
         if (_referer.isNotEmpty) {
           request.headers.set(HttpHeaders.refererHeader, _referer);
         }

@@ -1,0 +1,222 @@
+const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const site = "www.acgxmh.com";
+
+// 常见标签分类（同人志、漫画、动画等），用于无关键词浏览
+const tags = ["doujinshi", "comic", "manga", "cg", "game"];
+
+function categories() {
+  return [{ id: "comic", name: "漫画" }];
+}
+function catalogPage() {
+  return { items: [], hasMore: false };
+}
+function search() {
+  return { items: [], hasMore: false };
+}
+function detail() {
+  throw new Error("请在漫画页打开");
+}
+function resolveMedia() {
+  throw new Error("请在漫画页打开");
+}
+
+function ping() {
+  return {
+    ok: true,
+    name: "ACG漫画网",
+    orders: [{ id: "new", name: "最新" }]
+  };
+}
+
+function comicSearch(page, query, order) {
+  const number = Math.max(1, Number(page) || 1);
+  const text = String(query || "").trim();
+  let path;
+  if (text) {
+    path = "/search/?q=" + encodeURIComponent(text) + "&page=" + number;
+  } else {
+    const tag = tags[(number - 1) % tags.length];
+    const round = Math.floor((number - 1) / tags.length) + 1;
+    path = "/tags/" + tag + ".html";
+    if (round > 1) path = "/tags/" + tag + "_" + round + ".html";
+  }
+  return envelope({ items: cards(parse(get(path))) });
+}
+
+function comicAlbum(id) {
+  const key = String(id || "");
+  const root = parse(get("/h/" + encodeURIComponent(key) + ".html"));
+  const title = textOf(first(root, function (node) { return node.tag === "h1"; }));
+  const tags = [];
+  walk(root, function (node) {
+    if (node.tag !== "a") return;
+    const href = attr(node, "href") || "";
+    if (href.indexOf("/tags/") >= 0) {
+      const t = textOf(node);
+      if (t && tags.indexOf(t) < 0) tags.push(t);
+    }
+  });
+  // 同人志单本，直接作为单章
+  return envelope({
+    book: {
+      id: key,
+      title: title,
+      author: "",
+      tags: tags,
+      cover: coverOf(root),
+      chapters: [{ id: key, title: title || "整本", sort: 1 }]
+    }
+  });
+}
+
+function comicChapter(id, albumId) {
+  const key = String(id || albumId || "");
+  const html = get("/h/" + encodeURIComponent(key) + ".html");
+  const pages = images(html);
+  if (!pages.length) throw new Error("章节没有内容");
+  return envelope({
+    chapter: {
+      id: key,
+      albumId: String(albumId || id || ""),
+      title: "",
+      tags: [],
+      scrambleId: 0,
+      pages: pages
+    }
+  });
+}
+
+function cards(root) {
+  const items = [];
+  const seen = {};
+  walk(root, function (node) {
+    if (node.tag !== "a") return;
+    const href = attr(node, "href") || "";
+    const matched = /\/h\/(\d+)\.html/.exec(href);
+    if (!matched || seen[matched[1]]) return;
+    const image = first(node, function (item) {
+      return item.tag === "img" && (attr(item, "data-original") || attr(item, "src") || attr(item, "data-src"));
+    });
+    if (!image) return;
+    const title = textOf(node);
+    if (!title) return;
+    seen[matched[1]] = true;
+    items.push({
+      id: matched[1],
+      title: title,
+      author: "",
+      tags: [],
+      cover: absolute(attr(image, "data-original") || attr(image, "data-src") || attr(image, "src"))
+    });
+  });
+  return items;
+}
+
+function coverOf(root) {
+  const image = first(root, function (node) {
+    return node.tag === "img" && (attr(node, "data-original") || attr(node, "src") || attr(node, "data-src"));
+  });
+  return image ? absolute(attr(image, "data-original") || attr(image, "data-src") || attr(image, "src")) : "";
+}
+
+function images(html) {
+  const found = [];
+  const seen = {};
+  const pattern = /(?:data-original|data-src|src)="(https?:\/\/[^"]+\.(?:jpg|jpeg|png|webp|gif))"/gi;
+  let matched;
+  while ((matched = pattern.exec(String(html || "")))) {
+    let url = matched[1];
+    // 缩略图转大图：去掉 thumb_xxx_yyy_ 前缀
+    url = url.replace(/thumb_\d+_\d+_/g, "");
+    if (seen[url]) continue;
+    if (url.indexOf("nocover") >= 0 || url.indexOf("logo") >= 0) continue;
+    seen[url] = true;
+    found.push(url);
+  }
+  return found;
+}
+
+function get(path) {
+  const response = fetch(site, path);
+  if (!response || response.status !== 200) throw new Error("HTTP " + (response ? response.status : 0));
+  return String(response.body || "");
+}
+
+function fetch(host, path) {
+  const url = "https://" + host + path;
+  const headers = { "User-Agent": ua, Referer: "https://" + host + "/" };
+  let last = null;
+  for (let direct = 0; direct < 2; direct++) {
+    try {
+      const response = host.fetch({
+        url: url,
+        headers: headers,
+        timeoutMs: 20000,
+        anyStatus: true,
+        followRedirects: true,
+        direct: direct === 1
+      });
+      if (response && response.status === 200) return response;
+      last = response;
+    } catch (error) {}
+  }
+  if (last) return last;
+  throw new Error("漫画站没有响应");
+}
+
+function parse(html) {
+  return host.parseHtml(String(html || ""));
+}
+
+function absolute(url) {
+  const text = String(url || "").trim();
+  if (!text) return "";
+  if (text.indexOf("//") === 0) return "https:" + text;
+  if (text.indexOf("http") === 0) return text;
+  return text;
+}
+
+function envelope(payload) {
+  payload.headers = { cookie: "", referer: "https://" + site + "/", userAgent: ua, requestedWith: "" };
+  return payload;
+}
+
+function walk(node, visit) {
+  if (!node) return;
+  visit(node);
+  const children = node.children || [];
+  for (let i = 0; i < children.length; i++) walk(children[i], visit);
+}
+
+function first(node, pred) {
+  let found = null;
+  walk(node, function (item) {
+    if (!found && pred(item)) found = item;
+  });
+  return found;
+}
+
+function textOf(node) {
+  if (!node) return "";
+  if (!node.tag) return String(node.text || "");
+  let out = "";
+  const children = node.children || [];
+  for (let i = 0; i < children.length; i++) out += textOf(children[i]);
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function attr(node, name) {
+  return node && node.attrs && node.attrs[name] ? String(node.attrs[name]) : "";
+}
+
+module.exports = {
+  categories: categories,
+  catalogPage: catalogPage,
+  search: search,
+  detail: detail,
+  resolveMedia: resolveMedia,
+  ping: ping,
+  comicSearch: comicSearch,
+  comicAlbum: comicAlbum,
+  comicChapter: comicChapter
+};

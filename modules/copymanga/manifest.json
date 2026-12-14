@@ -1,0 +1,20 @@
+{
+  "id": "copymanga",
+  "name": "拷贝漫画",
+  "version": "1.0.0",
+  "description": "中文漫画站源，安装后在漫画页切换。",
+  "runtime": "js",
+  "api": 1,
+  "adult": false,
+  "kind": "comic",
+  "allowEmptyCatalog": true,
+  "hosts": [
+    "api.copy2000.online",
+    "api.copy-manga.com",
+    "api.mangacopy.com",
+    "api.copymanga.org",
+    "api.copymanga.tv",
+    "api.copymanga.net",
+    "www.copy20.com"
+  ]
+}

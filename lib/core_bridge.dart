@@ -716,6 +716,7 @@ class NativeRepository extends AppRepository {
           }.contains(action) ||
           action == 'workLease' && input['command'] == 'end' ||
           action == 'finishConversion' ||
+          action == 'comicInvoke' ||
           action == 'cast' && {'stop', 'active'}.contains(input['command']) ||
           action == 'lan' &&
               {

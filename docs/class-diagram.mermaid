@@ -1,0 +1,118 @@
+classDiagram
+    class ComicStatus {
+        <<enumeration>>
+        loading
+        missing
+        failed
+        ready
+    }
+
+    class ComicController {
+        -AppRepository? _repository
+        -bool _opening
+        -bool _disposed
+        -ComicStatus _status
+        -ComicStore? _store
+        -JmClient? _client
+        -List~ComicFavorite~ _favorites
+        -List~ComicProgress~ _progress
+        +ComicStatus get status
+        +JmClient? get client
+        +ComicStore? get store
+        +List~ComicFavorite~ get favorites
+        +List~ComicProgress~ get progress
+        +Future~void~ ensureStarted(AppRepository repository)
+        +Future~void~ retry()
+        +Future~void~ reload()
+        +Future~void~ setFavorite(ComicFavorite row, bool on)
+        +Future~void~ forget(String albumId)
+        +Future~void~ clearProgress()
+        +void dispose()
+    }
+
+    class ComicContext {
+        <<InheritedNotifier~ComicController~>>
+        +static ComicController of(BuildContext context)
+        +static ComicController? maybeOf(BuildContext context)
+    }
+
+    class ComicStore {
+        +static Future~ComicStore~ open()
+        +Future~List~ComicProgress~~ progress()
+        +Future~void~ remember(ComicProgress row)
+        +Future~void~ forget(String albumId)
+        +Future~void~ clearProgress()
+        +Future~List~ComicFavorite~~ favorites()
+        +Future~void~ setFavorite(ComicFavorite row, bool on)
+    }
+
+    class JmClient {
+        +ComicStore store
+        +AppRepository repository
+        +Future~ComicBook~ album(String id)
+        +Future~ComicChapter~ chapter(String id, String albumId)
+        +Future~Uint8List~ loadCover(String url)
+        +void close()
+    }
+
+    class AppTab {
+        <<enumeration>>
+        explore
+        comic
+        favoriteComic
+        follow
+        history
+        mine
+        +String label
+        +IconData icon
+        +IconData selectedIcon
+    }
+
+    class AppShellState {
+        -List~AppTab~ get _tabs
+        -Widget _root(AppTab tab)
+        -void _select(AppTab tab)
+    }
+
+    class FavoriteComicPage {
+        +VoidCallback onBrowse
+        -ComicController comic
+        -void _open(ComicFavorite row)
+        -void _unfavorite(ComicFavorite row)
+    }
+
+    class ComicCover {
+        +JmClient client
+        +String url
+    }
+
+    class HistoryPage {
+        +LocalStore store
+        +bool root
+        -bool _showComic
+        -TextEditingController _query
+        -void _openComic(ComicProgress row)
+        -void _forgetComic(ComicProgress row)
+        -void _clearComic()
+    }
+
+    class ComicHistorySection {
+        +List~ComicProgress~ progress
+        +String query
+        +ValueChanged~ComicProgress~ onOpen
+        +ValueChanged~ComicProgress~ onForget
+    }
+
+    ComicContext o-- ComicController : notifier
+    ComicController --> ComicStatus : _status
+    ComicController --> ComicStore : _store
+    ComicController --> JmClient : _client
+    AppShellState --> ComicContext : provides
+    AppShellState --> AppTab : _tabs / _root
+    FavoriteComicPage --> ComicContext : of()
+    FavoriteComicPage --> ComicCover : builds
+    FavoriteComicPage --> JmClient : 续读/详情
+    HistoryPage --> ComicContext : of()
+    HistoryPage --> ComicHistorySection : 漫画分区
+    ComicHistorySection --> ComicController : 读取 progress
+    ComicHistorySection --> ComicProgress : 分组渲染
