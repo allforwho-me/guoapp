@@ -43,19 +43,35 @@ function ping() {
       { id: "day", name: "日榜" },
       { id: "week", name: "周榜" },
       { id: "month", name: "月榜" }
+    ],
+    groups: [
+      { id: "5", name: "同人誌", children: [{ id: "1", name: "漢化" }, { id: "12", name: "日語" }, { id: "16", name: "English" }] },
+      { id: "2", name: "CG畫集", children: [{ id: "37", name: "AI圖集" }, { id: "3", name: "Cosplay" }] },
+      { id: "6", name: "單行本", children: [{ id: "9", name: "漢化" }, { id: "13", name: "日語" }, { id: "17", name: "English" }] },
+      { id: "7", name: "雜誌&短篇", children: [{ id: "10", name: "漢化" }, { id: "14", name: "日語" }, { id: "18", name: "English" }] }
     ]
   };
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
 }
 
 function comicSearch(page, query, order) {
   const site = base();
   const number = Number(page) || 1;
   const text = String(query || "").trim();
+  const browse = browseOf(order);
   let path = "/albums-index-page-" + number + ".html";
   if (text) {
     path = "/search/?q=" + encodeURIComponent(text) + "&f=_all&s=create_time_DESC&syn=yes&p=" + number;
-  } else if (order === "day" || order === "week" || order === "month") {
-    path = "/albums-favorite_ranking-page-" + number + "-type-" + order + ".html";
+  } else if (browse.group) {
+    path = "/albums-index-page-" + number + "-cate-" + encodeURIComponent(browse.group) + ".html";
+  } else if (browse.sort === "day" || browse.sort === "week" || browse.sort === "month") {
+    path = "/albums-favorite_ranking-page-" + number + "-type-" + browse.sort + ".html";
   }
   const html = getText(site, path);
   return envelope(activeSite, { items: cards(host.parseHtml(html)) });

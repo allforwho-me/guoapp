@@ -16,6 +16,7 @@ import 'support/fakes.dart';
 class _SwitchRepository extends FakeRepository {
   final holdPing = <String, Completer<void>>{};
   final searches = <String>[];
+  final chosen = <String>[];
 
   @override
   Future<ResourceSettings> resourceSettings() async =>
@@ -44,11 +45,22 @@ class _SwitchRepository extends FakeRepository {
         'orders': [
           {'id': 'mr', 'name': '最新'},
         ],
+        if (source == 'jmcomic')
+          'groups': [
+            {
+              'id': 'han',
+              'name': '韩漫',
+              'children': [
+                {'id': 'han/serialized', 'name': '更新中'},
+              ],
+            },
+          ],
       };
     }
     if (command == 'search') {
       if (page > 1) return const {'items': <Object>[]};
       searches.add(source);
+      chosen.add(category);
       final title = source == 'jmcomic' ? '禁漫的书' : '拷贝的书';
       return {
         'items': [
@@ -119,6 +131,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('禁漫天堂'), findsOneWidget);
     expect(find.text('禁漫的书'), findsOneWidget);
+    expect(find.text('韩漫'), findsOneWidget);
+    expect(find.text('更新中'), findsNothing);
+
+    await tester.tap(find.text('韩漫'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('更新中'), findsOneWidget);
+    expect(repository.chosen.last, 'mr\nhan');
+
+    await tester.tap(find.text('更新中'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(repository.chosen.last, 'mr\nhan/serialized');
 
     repository.holdPing['copymanga'] = Completer<void>();
     final switching = comic.select('copymanga');
@@ -135,7 +160,7 @@ void main() {
 
     expect(find.text('拷贝漫画'), findsOneWidget);
     expect(find.text('拷贝的书'), findsOneWidget);
-    expect(repository.searches, ['jmcomic', 'copymanga']);
+    expect(repository.searches, ['jmcomic', 'jmcomic', 'jmcomic', 'copymanga']);
     expect(comic.sourceId, 'copymanga');
   });
 }

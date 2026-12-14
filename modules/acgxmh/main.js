@@ -25,16 +25,57 @@ function ping() {
   return {
     ok: true,
     name: "ACG漫画网",
-    orders: [{ id: "new", name: "最新" }]
+    orders: [{ id: "new", name: "最新" }],
+    groups: [
+      { id: "h", name: "漫画", children: [] },
+      { id: "hentai", name: "图集", children: [] },
+      { id: "full-color", name: "全彩", children: [] },
+      { id: "webtoon", name: "网漫", children: [] },
+      { id: "western", name: "西漫", children: [] },
+      { id: "cos", name: "写真", children: [] },
+      { id: "animation", name: "动画", children: [] },
+      { id: "asmr", name: "有声", children: [] },
+      { id: "special", name: "专题", children: [] }
+    ]
   };
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
+}
+
+function acgPath(id, page) {
+  const paths = {
+    h: "/h/",
+    hentai: "/hentai/",
+    "full-color": "/tags/full-color.html",
+    webtoon: "/webtoon/",
+    western: "/western/",
+    cos: "/cos/",
+    animation: "/animation/",
+    asmr: "/asmr/",
+    special: "/special/"
+  };
+  const base = paths[id];
+  if (!base) return "";
+  if (page <= 1) return base;
+  if (base.indexOf(".html") > 0) return base.replace(".html", "-" + page + ".html");
+  return "";
 }
 
 function comicSearch(page, query, order) {
   const number = Math.max(1, Number(page) || 1);
   const text = String(query || "").trim();
+  const browse = browseOf(order);
   let path;
   if (text) {
     path = "/search/?q=" + encodeURIComponent(text) + "&page=" + number;
+  } else if (browse.group) {
+    path = acgPath(browse.group, number);
+    if (!path) return envelope({ items: [] });
   } else {
     const tag = tags[(number - 1) % tags.length];
     const round = Math.floor((number - 1) / tags.length) + 1;

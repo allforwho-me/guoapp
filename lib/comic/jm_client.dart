@@ -181,13 +181,14 @@ class JmClient {
     String query,
     int page, {
     String order = 'mr',
+    String group = '',
   }) async {
     if (comicBlocked([query])) throw const ComicBlocked();
     final data = await repository.comicInvoke(
       'search',
       page: page,
       query: query,
-      category: order,
+      category: group.isEmpty ? order : '$order\n$group',
       source: source,
     );
     _remember(data);

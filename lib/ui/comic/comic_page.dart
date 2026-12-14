@@ -30,6 +30,8 @@ class _ComicPageState extends State<ComicPage> {
   final _books = <ComicBook>[];
   var _query = '';
   var _order = 'mr';
+  var _groupId = '';
+  var _childId = '';
   var _scope = 'title';
   var _shelf = 'browse';
   var _page = 1;
@@ -107,6 +109,8 @@ class _ComicPageState extends State<ComicPage> {
     setState(() {
       if (sourceChanged && _shelf == 'browse') {
         _books.clear();
+        _groupId = '';
+        _childId = '';
         _loading = true;
         _failed = false;
         _message = null;
@@ -131,6 +135,33 @@ class _ComicPageState extends State<ComicPage> {
     _comicListen?.removeListener(_onComic);
     _search.dispose();
     super.dispose();
+  }
+
+  String get _browse => _childId.isNotEmpty ? _childId : _groupId;
+
+  List<ComicOrder> get _openChildren {
+    for (final group in _comic.groups) {
+      if (group.id == _groupId) return group.children;
+    }
+    return const [];
+  }
+
+  void _pickGroup(String id) {
+    setState(() {
+      if (_groupId == id) {
+        _groupId = '';
+        _childId = '';
+      } else {
+        _groupId = id;
+        _childId = '';
+      }
+    });
+    if (_shelf == 'browse') unawaited(_reload());
+  }
+
+  void _pickChild(String id) {
+    setState(() => _childId = _childId == id ? '' : id);
+    if (_shelf == 'browse') unawaited(_reload());
   }
 
   Future<void> _refresh() async {
@@ -169,7 +200,7 @@ class _ComicPageState extends State<ComicPage> {
         });
         return;
       }
-      final books = await client.search(_query, 1, order: _order);
+      final books = await client.search(_query, 1, order: _order, group: _browse);
       if (!mounted || generation != _generation || _comic.sourceId != source) {
         return;
       }
@@ -233,7 +264,7 @@ class _ComicPageState extends State<ComicPage> {
     final page = _page + 1;
     setState(() => _loading = true);
     try {
-      final books = await client.search(_query, page, order: _order);
+      final books = await client.search(_query, page, order: _order, group: _browse);
       if (!mounted || generation != _generation) return;
       final fresh = comicFreshBooks(_books, _ordered(books));
       setState(() {
@@ -400,6 +431,20 @@ class _ComicPageState extends State<ComicPage> {
                           _order = item.id;
                           unawaited(_reload());
                         },
+                      ),
+                  if (_shelf == 'browse')
+                    for (final group in _comic.groups)
+                      ChoiceChip(
+                        label: Text(group.name),
+                        selected: _groupId == group.id,
+                        onSelected: (_) => _pickGroup(group.id),
+                      ),
+                  if (_shelf == 'browse')
+                    for (final child in _openChildren)
+                      ChoiceChip(
+                        label: Text(child.name),
+                        selected: _childId == child.id,
+                        onSelected: (_) => _pickChild(child.id),
                       ),
                 ],
               ),

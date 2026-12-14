@@ -28,12 +28,38 @@ function ping() {
       { id: "today", name: "今日" },
       { id: "month", name: "本月" },
       { id: "year", name: "今年" }
+    ],
+    groups: [
+      { id: "doujinshi", name: "doujinshi", children: hitomiLang("doujinshi") },
+      { id: "manga", name: "manga", children: hitomiLang("manga") },
+      { id: "artistcg", name: "artistcg", children: hitomiLang("artistcg") },
+      { id: "gamecg", name: "gamecg", children: hitomiLang("gamecg") },
+      { id: "western", name: "western", children: hitomiLang("western") },
+      { id: "imageset", name: "imageset", children: hitomiLang("imageset") },
+      { id: "anime", name: "anime", children: hitomiLang("anime") }
     ]
   };
 }
 
+function hitomiLang(type) {
+  return [
+    { id: type + "/chinese", name: "chinese" },
+    { id: type + "/japanese", name: "japanese" },
+    { id: type + "/korean", name: "korean" },
+    { id: type + "/english", name: "english" }
+  ];
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
+}
+
 function comicSearch(page, query, order) {
-  const ids = galleryIds(order || "week", String(query || "").trim(), Number(page) || 1);
+  const browse = browseOf(order);
+  const ids = galleryIds(browse.sort || "week", String(query || "").trim(), Number(page) || 1, browse.group);
   const items = [];
   for (let i = 0; i < ids.length; i++) {
     try {
@@ -80,8 +106,8 @@ function comicChapter(id) {
   });
 }
 
-function galleryIds(order, query, page) {
-  const urls = nozomiUrls(order, query);
+function galleryIds(order, query, page, group) {
+  const urls = nozomiUrls(order, query, group);
   for (let i = 0; i < urls.length; i++) {
     const ids = readNozomi(urls[i], page);
     if (ids) return ids;
@@ -89,11 +115,16 @@ function galleryIds(order, query, page) {
   return [];
 }
 
-function nozomiUrls(order, query) {
+function nozomiUrls(order, query, group) {
   const key = order || "week";
   const urls = [];
+  const picked = String(group || "").split("/");
   for (let i = 0; i < cdnFallbacks.length; i++) {
     const root = cdnFallbacks[i];
+    if (picked[0]) {
+      urls.push(root + "n/type/" + encodeURIComponent(picked[0]) + "-" + encodeURIComponent(picked[1] || "all") + ".nozomi");
+      continue;
+    }
     if (!query) urls.push(root + "popular/" + key + "-all.nozomi");
     else {
       const tag = encodeURI(query.replace(/\//g, " "));

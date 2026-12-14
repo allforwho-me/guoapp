@@ -22,19 +22,37 @@ function ping() {
   return {
     ok: true,
     name: "大人漫画",
-    orders: [{ id: "new", name: "最新" }]
+    orders: [{ id: "new", name: "最新" }],
+    groups: [
+      { id: "韩漫", name: "韩漫", children: [{ id: "韩漫/serialized", name: "连载中" }, { id: "韩漫/completed", name: "已完结" }] },
+      { id: "日漫", name: "日漫", children: [{ id: "日漫/serialized", name: "连载中" }, { id: "日漫/completed", name: "已完结" }] },
+      { id: "真人", name: "真人", children: [{ id: "真人/serialized", name: "连载中" }, { id: "真人/completed", name: "已完结" }] },
+      { id: "3D漫画", name: "3D漫画", children: [{ id: "3D漫画/serialized", name: "连载中" }, { id: "3D漫画/completed", name: "已完结" }] }
+    ]
   };
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
 }
 
 function comicSearch(page, query, order) {
   const number = Math.max(1, Number(page) || 1);
   const text = String(query || "").trim();
+  const browse = browseOf(order);
   let path;
   if (text) {
-    // 搜索：按关键词
     path = "/comics-searching/" + encodeURIComponent(text) + (number > 1 ? "/page/" + number : "");
+  } else if (browse.group) {
+    const parts = browse.group.split("/");
+    const kind = encodeURIComponent(parts[0] || "all");
+    const status = parts[1] === "completed" || parts[1] === "serialized" ? parts[1] : "all";
+    path = "/comics-catalog/" + kind + "/ob/time/st/" + status;
+    if (number > 1) path += "/page/" + number;
   } else {
-    // 无关键词：走最新更新列表（首页）
     path = number > 1 ? "/page/" + number : "/";
   }
   return envelope({ items: cards(parse(get(path))) });

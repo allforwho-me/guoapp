@@ -39,15 +39,56 @@ function ping() {
       { id: "all", name: "全部" },
       { id: "serial", name: "连载" },
       { id: "pub", name: "完结" }
+    ],
+    groups: [
+      { id: "cn", name: "国漫", children: baoziTypes("cn") },
+      { id: "jp", name: "日本", children: baoziTypes("jp") },
+      { id: "kr", name: "韩国", children: baoziTypes("kr") },
+      { id: "en", name: "欧美", children: baoziTypes("en") }
     ]
   };
+}
+
+function baoziTypes(region) {
+  const types = [
+    ["lianai", "恋爱"], ["chunai", "纯爱"], ["gufeng", "古风"], ["yineng", "异能"],
+    ["xuanyi", "悬疑"], ["juqing", "剧情"], ["kehuan", "科幻"], ["qihuan", "奇幻"],
+    ["xuanhuan", "玄幻"], ["chuanyue", "穿越"], ["mouxian", "冒险"], ["tuili", "推理"],
+    ["wuxia", "武侠"], ["gedou", "格斗"], ["zhanzheng", "战争"], ["rexie", "热血"],
+    ["gaoxiao", "搞笑"], ["danuzhu", "大女主"], ["dushi", "都市"], ["zongcai", "总裁"],
+    ["hougong", "后宫"], ["richang", "日常"], ["hanman", "韩漫"], ["shaonian", "少年"],
+    ["qita", "其它"]
+  ];
+  const children = [];
+  for (let i = 0; i < types.length; i++) {
+    children.push({ id: region + "/" + types[i][0], name: types[i][1] });
+  }
+  return children;
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
 }
 
 function comicSearch(page, query, order) {
   const text = String(query || "").trim();
   const site = base();
+  const browse = browseOf(order);
+  if (!text && browse.group) {
+    const parts = browse.group.split("/");
+    const region = parts[0] || "all";
+    const type = parts[1] || "";
+    const state = browse.sort === "serial" || browse.sort === "pub" ? browse.sort : "";
+    let path = "/classify?region=" + encodeURIComponent(region) + "&page=" + (Number(page) || 1);
+    if (type) path += "&type=" + encodeURIComponent(type);
+    if (state) path += "&state=" + encodeURIComponent(state);
+    return envelope(site, { items: cards(host.parseHtml(getText(site, path))) });
+  }
   if (!text) {
-    const state = order === "serial" || order === "pub" ? order : "all";
+    const state = browse.sort === "serial" || browse.sort === "pub" ? browse.sort : "all";
     const data = getJson(site, "/api/bzmhq/amp_comic_list?type=all&region=all&state=" + state +
       "&filter=%2a&page=" + (Number(page) || 1) + "&limit=36&language=cn&__amp_source_origin=https://" + site);
     const list = data.items || [];

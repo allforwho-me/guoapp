@@ -1,4 +1,5 @@
 const ua = "COPY/3.0.6";
+const themeGroups = [{"id":"A","name":"A","children":[{"id":"aiqing","name":"愛情"},{"id":"aa","name":"AA"},{"id":"Uncensored","name":"無修正"}]},{"id":"B","name":"B","children":[{"id":"baihe","name":"百合"}]},{"id":"C","name":"C","children":[{"id":"changtiao","name":"長條"},{"id":"COLOR","name":"彩色"},{"id":"chuanyue","name":"穿越"},{"id":"chongsheng","name":"重生"},{"id":"comiket102","name":"C102"},{"id":"comiket103","name":"C103"},{"id":"comiket104","name":"C104"},{"id":"comiket100","name":"C100"},{"id":"comiket101","name":"C101"},{"id":"comiket99","name":"C99"},{"id":"comiket97","name":"C97"},{"id":"comiket105","name":"C105"},{"id":"comiket106","name":"C106"},{"id":"comiket96","name":"C96"},{"id":"comiket107","name":"C107"},{"id":"C98","name":"C98"},{"id":"comiket95","name":"C95"},{"id":"comiket108","name":"C108"}]},{"id":"D","name":"D","children":[{"id":"dongfang","name":"東方"},{"id":"danmei","name":"耽美"},{"id":"dushi","name":"都市"}]},{"id":"F","name":"F","children":[{"id":"fate","name":"FATE"}]},{"id":"G","name":"G","children":[{"id":"gedou","name":"格鬥"},{"id":"gaoxiao","name":"搞笑"}]},{"id":"H","name":"H","children":[{"id":"huanlexiang","name":"歡樂向"},{"id":"hougong","name":"後宮"}]},{"id":"J","name":"J","children":[{"id":"jiecao","name":"节操"},{"id":"jingji","name":"竞技"},{"id":"jianniang","name":"舰娘"},{"id":"jingsong","name":"惊悚"},{"id":"jizhan","name":"机战"}]},{"id":"K","name":"K","children":[{"id":"kehuan","name":"科幻"},{"id":"kongbu","name":"恐怖"}]},{"id":"L","name":"L","children":[{"id":"lizhi","name":"励志"},{"id":"lishi","name":"历史"},{"id":"loveLive","name":"LoveLive"}]},{"id":"M","name":"M","children":[{"id":"maoxian","name":"冒險"},{"id":"mengxi","name":"萌系"},{"id":"mohuan","name":"魔幻"},{"id":"meishi","name":"美食"}]},{"id":"Q","name":"Q","children":[{"id":"qihuan","name":"奇幻"},{"id":"qingxiaoshuo","name":"轻小说"},{"id":"qita","name":"其他"}]},{"id":"R","name":"R","children":[{"id":"rexue","name":"热血"}]},{"id":"S","name":"S","children":[{"id":"shenghuo","name":"生活"},{"id":"shengui","name":"神鬼"},{"id":"sige","name":"四格"},{"id":"shengcun","name":"生存"}]},{"id":"T","name":"T","children":[{"id":"teenslove","name":"TL"}]},{"id":"W","name":"W","children":[{"id":"weiniang","name":"伪娘"},{"id":"wuxia","name":"武侠"}]},{"id":"X","name":"X","children":[{"id":"xiaoyuan","name":"校园"},{"id":"xuanyi","name":"悬疑"},{"id":"xingzhuanhuan","name":"性转换"},{"id":"xianxia","name":"仙侠"}]},{"id":"Y","name":"Y","children":[{"id":"yinyuewudao","name":"音乐舞蹈"},{"id":"yishijie","name":"异世界"}]},{"id":"Z","name":"Z","children":[{"id":"zhichang","name":"职场"},{"id":"zhiyu","name":"治愈"},{"id":"zhentan","name":"侦探"},{"id":"zhanzheng","name":"战争"},{"id":"zhaixi","name":"宅系"},{"id":"zhuansheng","name":"转生"},{"id":"zazhifuzengxiezhenji","name":"雜誌附贈寫真集"}]}];
 const secret = "M2FmMDg1OTAzMTEwMzJlZmUwNjYwNTUwYTA1NjNhNTM=";
 const sites = [
   "api.copy2000.online",
@@ -32,17 +33,34 @@ function ping() {
     orders: [
       { id: "new", name: "最新" },
       { id: "hot", name: "热度" }
-    ]
+    ],
+    groups: themeGroups
   };
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
+}
+
+function themeOf(group) {
+  const text = String(group || "");
+  if (!text || text.length <= 1) return "";
+  return text;
 }
 
 function comicSearch(page, query, order) {
   const text = String(query || "").trim();
   const offset = Math.max(0, (Number(page) || 1) - 1) * 30;
-  const ordering = order === "hot" ? "-popular" : "-datetime_updated";
-  const path = text
+  const browse = browseOf(order);
+  const ordering = browse.sort === "hot" ? "-popular" : "-datetime_updated";
+  const theme = themeOf(browse.group);
+  let path = text
     ? "/api/v3/search/comic?limit=30&offset=" + offset + "&q=" + encodeURIComponent(text) + "&q_type="
     : "/api/v3/comics?limit=30&offset=" + offset + "&ordering=" + ordering + "&platform=3";
+  if (!text && theme) path += "&theme=" + encodeURIComponent(theme);
   return envelope({ items: books(rows(getJson(path))) });
 }
 

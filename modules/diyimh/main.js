@@ -25,19 +25,39 @@ function ping() {
   return {
     ok: true,
     name: "第一漫画",
-    orders: [{ id: "new", name: "最新" }]
+    orders: [{ id: "new", name: "最新" }],
+    groups: [
+      { id: "webtoon", name: "韩漫", children: [{ id: "webtoon/lianzai", name: "连载" }, { id: "webtoon/quanben", name: "全本" }] },
+      { id: "webtoom", name: "台漫", children: [{ id: "webtoom/lianzai", name: "连载" }, { id: "webtoom/quanben", name: "全本" }] },
+      { id: "webthreed", name: "3D", children: [{ id: "webthreed/lianzai", name: "连载" }, { id: "webthreed/quanben", name: "全本" }] },
+      { id: "webtr", name: "同人", children: [{ id: "webtr/lianzai", name: "连载" }, { id: "webtr/quanben", name: "全本" }] },
+      { id: "webzr", name: "真人", children: [{ id: "webzr/lianzai", name: "连载" }, { id: "webzr/quanben", name: "全本" }] },
+      { id: "webcos", name: "Cos", children: [{ id: "webcos/lianzai", name: "连载" }, { id: "webcos/quanben", name: "全本" }] },
+      { id: "webcb", name: "出版", children: [{ id: "webcb/lianzai", name: "连载" }, { id: "webcb/quanben", name: "全本" }] }
+    ]
   };
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
 }
 
 function comicSearch(page, query, order) {
   const number = Math.max(1, Number(page) || 1);
   const text = String(query || "").trim();
+  const browse = browseOf(order);
   let path;
   if (text) {
-    // 搜索
     path = "/search/?q=" + encodeURIComponent(text) + "&page=" + number;
+  } else if (browse.group) {
+    const parts = browse.group.split("/");
+    const sort = parts[0] || "webtoon";
+    const shelf = parts[1] === "lianzai" || parts[1] === "quanben" ? "/" + parts[1] : "";
+    path = shelf + "/sort/" + sort + "/0/1/1/" + number + "/";
   } else {
-    // 无关键词：遍历分类列表（韩漫）
     const sort = sorts[(number - 1) % sorts.length];
     const round = Math.floor((number - 1) / sorts.length) + 1;
     path = "/sort/" + sort + "/0/" + round + "/1/1/";

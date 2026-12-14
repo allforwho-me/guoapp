@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 17:00（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/comic/comic_page.dart、lib/comic/comic_controller.dart、lib/comic/jm_client.dart、test/comic_page_source_test.dart，以及 modules 里除禁漫天堂以外的漫画站源 main.js、manifest.json、modules/index.json、CHANGELOG-HANDOFF.md。脚本已复制到安装目录 userdata\modules。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 BB9C9F851240A48C343C8E8FEB74EB594C6E53CB872B4C3505B3B370DD20D45B。
+- 改了什么: 漫画页书名、标签那一排加上各站自己的大分类。点开一个大分类，才在同一排出现它的小分类。选中后列表按这个分类重新加载。拷贝漫画的大分类是题材首字母，点开后才是具体题材。大鸟、大人是地区或类型，点开后是连载和完结。第一漫画点开后是连载和全本。绅士漫画点开后是汉化、日语、English。包子漫画点开地区后是题材。nhentai 和 hitomi 点开类型后是语言。ACG 漫画网的导航分类没有下一层。
+- 为什么: 用户要求把站源原有的分类查看放进红框那一排，并且只有点开大分类才显示对应小分类。
+- 怎么验证: `flutter test test/comic_page_source_test.dart test/comic_source_button_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里点「韩漫」后才出现「更新中」，请求里带上对应分类。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。分类网址对照过各站自己的分类页。
+- 未完成: 没有在窗口里逐个点开分类。禁漫天堂当前接口忽略分类参数，列表不会变，所以没有加它的分类按钮。没有推送到 GitHub。正在运行的小果影视要关掉再打开，才会用上新界面。
+
 ### 2026-12-14 16:33（北京时间）
 
 - 修改方: Cursor

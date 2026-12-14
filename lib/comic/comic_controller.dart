@@ -36,6 +36,14 @@ class ComicOrder {
   final String name;
 }
 
+class ComicGroup {
+  const ComicGroup(this.id, this.name, this.children);
+
+  final String id;
+  final String name;
+  final List<ComicOrder> children;
+}
+
 /// 全应用共享的漫画数据源：单例化 [ComicStore] 与 [JmClient]，
 /// 缓存收藏与阅读进度，并通过 [ChangeNotifier] 向所有依赖方广播。
 class ComicController extends ChangeNotifier {
@@ -55,6 +63,7 @@ class ComicController extends ChangeNotifier {
   final List<Completer<void>> _siteWaiters = [];
   String? _queuedSource;
   List<ComicOrder> _orders = const [];
+  List<ComicGroup> _groups = const [];
   List<ComicFavorite> _favorites = const [];
   List<ComicProgress> _progress = const [];
 
@@ -93,6 +102,8 @@ class ComicController extends ChangeNotifier {
     }
     return const [];
   }
+
+  List<ComicGroup> get groups => _groups;
 
   List<ComicFavorite> get favorites => _favorites;
   List<ComicProgress> get progress => _progress;
@@ -145,6 +156,7 @@ class ComicController extends ChangeNotifier {
     _opening = true;
     _sourceId = id;
     _orders = const [];
+    _groups = const [];
     _status = ComicStatus.loading;
     _client?.close();
     _client = null;
@@ -280,6 +292,7 @@ class ComicController extends ChangeNotifier {
     }
     if (_disposed) return;
     _orders = _ordersOf(ping);
+    _groups = _groupsOf(ping);
     _client?.close();
     _client = JmClient(
       store: store,
@@ -319,6 +332,22 @@ class ComicController extends ChangeNotifier {
             name: (item['name']?.toString().isNotEmpty ?? false)
                 ? item['name'].toString()
                 : item['id'].toString(),
+          ),
+    ];
+  }
+
+  List<ComicGroup> _groupsOf(Map<String, dynamic> data) {
+    final raw = data['groups'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map && (item['id']?.toString().isNotEmpty ?? false))
+          ComicGroup(
+            item['id'].toString(),
+            (item['name']?.toString().isNotEmpty ?? false)
+                ? item['name'].toString()
+                : item['id'].toString(),
+            _ordersOf({'orders': item['children']}),
           ),
     ];
   }

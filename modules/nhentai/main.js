@@ -26,13 +26,49 @@ function ping() {
       { id: "popular-today", name: "今日" },
       { id: "popular-week", name: "本周" },
       { id: "popular", name: "人气" }
+    ],
+    groups: [
+      { id: "doujinshi", name: "doujinshi", children: nhentaiLang("doujinshi") },
+      { id: "manga", name: "manga", children: nhentaiLang("manga") },
+      { id: "artistcg", name: "artistcg", children: nhentaiLang("artistcg") },
+      { id: "gamecg", name: "gamecg", children: nhentaiLang("gamecg") },
+      { id: "western", name: "western", children: nhentaiLang("western") },
+      { id: "non-h", name: "non-h", children: nhentaiLang("non-h") },
+      { id: "imageset", name: "imageset", children: nhentaiLang("imageset") },
+      { id: "cosplay", name: "cosplay", children: nhentaiLang("cosplay") },
+      { id: "asian", name: "asian", children: nhentaiLang("asian") },
+      { id: "misc", name: "misc", children: nhentaiLang("misc") }
     ]
   };
 }
 
+function nhentaiLang(category) {
+  return [
+    { id: category + "/chinese", name: "chinese" },
+    { id: category + "/japanese", name: "japanese" },
+    { id: category + "/english", name: "english" },
+    { id: category + "/translated", name: "translated" }
+  ];
+}
+
+function browseOf(order) {
+  const raw = String(order || "");
+  const cut = raw.indexOf("\n");
+  if (cut < 0) return { sort: raw, group: "" };
+  return { sort: raw.slice(0, cut), group: raw.slice(cut + 1) };
+}
+
 function comicSearch(page, query, order) {
-  const text = String(query || "").trim() || "*";
-  const sort = order || "date";
+  const browse = browseOf(order);
+  let text = String(query || "").trim();
+  if (browse.group) {
+    const parts = browse.group.split("/");
+    const bits = ["category:" + parts[0]];
+    if (parts[1]) bits.push("language:" + parts[1]);
+    text = text ? bits.join(" ") + " " + text : bits.join(" ");
+  }
+  if (!text) text = "*";
+  const sort = browse.sort || "date";
   const data = getJson("/api/v2/search?query=" + encodeURIComponent(text) + "&sort=" + encodeURIComponent(sort) + "&page=" + (Number(page) || 1));
   const list = data.result || data.results || [];
   const items = [];
