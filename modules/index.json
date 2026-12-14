@@ -94,7 +94,7 @@
     {
       "id": "drmh",
       "name": "大人漫画",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -102,14 +102,14 @@
       "tag": "v1.1.0",
       "dir": "modules/drmh",
       "sha256": {
-        "manifest.json": "aec44553d6eca256654b66263fd25a9c8b2628b3f68f7c147729366d267ccc47",
-        "main.js": "f0bec7f41861f6ad8b255dd89161451f5542227515ba5c43b157a6ef70a2b5dc"
+        "manifest.json": "79cf42c0279dfbe36edf0d7886508b2b38dc76d83a4013401a3404c7659ccbcd",
+        "main.js": "bef44c97ba803de169776bdf4d377efb9bfd79fc5d9bd8e3c6064cbadf2f5562"
       }
     },
     {
       "id": "daniao",
       "name": "大鸟禁漫",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -117,14 +117,14 @@
       "tag": "v1.1.0",
       "dir": "modules/daniao",
       "sha256": {
-        "manifest.json": "15cadbbe27e754a70c03568374c18c6e3c67ae0effc2afcb3abcc5d1cb1969fd",
-        "main.js": "6609349e858a82fb48d672dbd67845d09962260321b450ea6ed89e49d0f226eb"
+        "manifest.json": "373edd0ac783bd8173a30a2c6bdc9742802dd28a67839a9542a219a5baa466ec",
+        "main.js": "a7061613899e1fe1af91b4db4a7ba02d1decdd027118cc72cfbc1bf78187cace"
       }
     },
     {
       "id": "diyimh",
       "name": "第一漫画",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -132,14 +132,14 @@
       "tag": "v1.1.0",
       "dir": "modules/diyimh",
       "sha256": {
-        "manifest.json": "a3f2d9fbb8b783e0b6fb0dffcfb39008812cc1475190dfa8e7554587b6a192d4",
-        "main.js": "928fedfe4f8fd936bf15e6683d5e38f4d34e12c6dd28544b43dff6f4040ade81"
+        "manifest.json": "4ca1f83f99bb751228553e435172054f3896f8c1414ffd18c26b636922aecde1",
+        "main.js": "ea20d69445aaa0b8b9bf094e786f9902c8f3934843857feeed4cf86b536944f2"
       }
     },
     {
       "id": "acgxmh",
       "name": "ACG漫画网",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -147,8 +147,8 @@
       "tag": "v1.1.0",
       "dir": "modules/acgxmh",
       "sha256": {
-        "manifest.json": "4994b4f2142ac3aeaa49878a9fcde1c16ce7757663670597ff0fac8f85db503c",
-        "main.js": "86fa1eaf39601a1ef1c1ced6295edd97963d349f5acf7d112e86a623ccf90bc8"
+        "manifest.json": "354a4387a768b9bc4bc1e1e31ace3b2340488f17936e05bc116232ffefcf9321",
+        "main.js": "4a2a8516f01ef1d03abf925185dccd5f816a38e6a911a5ab9dc8cb4c6e4dbd2a"
       }
     }
   ]

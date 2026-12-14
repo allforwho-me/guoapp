@@ -109,19 +109,16 @@ function cards(root) {
     const href = attr(node, "href") || "";
     const matched = /\/comics-reading\/(\d+)\.html/.exec(href);
     if (!matched || seen[matched[1]]) return;
-    const image = first(node, function (item) {
-      return item.tag === "img" && (attr(item, "data-original") || attr(item, "src"));
-    });
-    if (!image) return;
-    const title = textOf(node);
-    if (!title) return;
+    const cover = coverOf(node);
+    const title = titleOf(node);
+    if (!cover || !title) return;
     seen[matched[1]] = true;
     items.push({
       id: matched[1],
       title: title,
       author: "",
-      tags: [],
-      cover: absolute(attr(image, "data-original") || attr(image, "src"))
+      tags: categoryTags(node),
+      cover: absolute(cover)
     });
   });
   return items;
@@ -240,6 +237,63 @@ function textOf(node) {
   const children = node.children || [];
   for (let i = 0; i < children.length; i++) out += textOf(children[i]);
   return out.replace(/\s+/g, " ").trim();
+}
+
+function hasClass(node, name) {
+  return (" " + attr(node, "class") + " ").indexOf(" " + name + " ") >= 0;
+}
+
+function usable(url) {
+  const text = String(url || "").trim();
+  if (!text || text.indexOf("data:") === 0) return "";
+  if (/nocover|nopic|logo|icon|loading/i.test(text)) return "";
+  return text;
+}
+
+function coverOf(node) {
+  const image = first(node, function (item) { return item.tag === "img"; });
+  const fromImage = image ? (attr(image, "data-original") || attr(image, "data-src") || attr(image, "src")) : "";
+  return usable(fromImage) || usable(attr(node, "data-original") || attr(node, "data-src"));
+}
+
+function isTitle(text) {
+  const value = String(text || "").replace(/\s+/g, " ").trim();
+  if (!value) return false;
+  if (value.indexOf("/") >= 0 && value.length <= 16) return false;
+  return true;
+}
+
+function titleOf(node) {
+  const image = first(node, function (item) { return item.tag === "img"; });
+  const named = first(node, function (item) {
+    return hasClass(item, "hl-br-title") || hasClass(item, "vodlist_title") || item.tag === "h2";
+  });
+  const candidates = [
+    named ? textOf(named) : "",
+    image ? (attr(image, "title") || attr(image, "alt")) : "",
+    attr(node, "title")
+  ];
+  for (let i = 0; i < candidates.length; i++) {
+    const text = String(candidates[i] || "").replace(/\s+/g, " ").trim();
+    if (isTitle(text)) return text;
+  }
+  const plain = textOf(node);
+  return isTitle(plain) ? plain : "";
+}
+
+function categoryTags(node) {
+  const tags = [];
+  walk(node, function (item) {
+    if (item.tag !== "span" && item.tag !== "em") return;
+    const text = textOf(item);
+    if (!text || text.indexOf("/") < 0 || text.length > 16) return;
+    const parts = text.split("/");
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i].trim();
+      if (part && tags.indexOf(part) < 0) tags.push(part);
+    }
+  });
+  return tags;
 }
 
 function attr(node, name) {

@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 16:33（北京时间）
+
+- 修改方: Cursor
+- 文件: modules/daniao、modules/drmh、modules/diyimh、modules/acgxmh 的 main.js 和 manifest.json，modules/index.json，CHANGELOG-HANDOFF.md。同样的脚本已复制到安装目录 userdata\modules。
+- 改了什么: 列表不再要求封面必须是链接里面的 img。大鸟、大人的封面在链接自己的 data-original 上，书名在 title 上，现在能收进列表。第一漫画预览用图片上的书名，不再把「韩漫 / 连载」这类分类当成书名。ACG 的书名在链接和图片的 title、alt 上，链接里没有文字，现在也会收进列表。
+- 为什么: 这三个站源打开后是「没有找到漫画」。第一漫画预览页只显示分类，点进去才有书名。对照站点返回的页面，封面和书名都不在旧解析器读取的位置。
+- 怎么验证: 用站点页面跑了同一套解析。大鸟 151 本、大人 67 本、第一漫画 20 本，书名里没有「分类 / 连载」这种短标签。ACG 用和软件相同的浏览器指纹打开标签页，页面里有 /h/ 链接，解析会取 title 和 alt。node --check 通过。
+- 未完成: 没有在窗口里重新打开这四个站源看一眼。没有推送到 GitHub。
+
 ### 2026-12-14 16:09（北京时间）
 
 - 修改方: Cursor
