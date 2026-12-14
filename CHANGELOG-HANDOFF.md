@@ -10,6 +10,18 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-14 13:06（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/comic_controller.dart、lib/ui/comic/comic_source.dart、test/comic_source_button_test.dart、CHANGELOG-HANDOFF.md
+- 改了什么: 漫画站源列表一拿到就广播，不再等资源设置和后面的 ping。地球按钮在列表还没到、设置还在读时仍保留点击，点下去会等到列表出来再打开「漫画站源」。没有撤掉 WorkBuddy 把 `comicInvoke` 放进锁定白名单的改动。
+- 为什么: 设了软件密码后，读设置会失败，地球按钮的 `onPressed` 要等站源列表公布才有。列表又被挡在这次失败和后续连接后面，这段时间点击没有反应。白名单没有修掉这个空点击。
+- 如何验证: `G:\flutter\bin\flutter.bat test test/comic_source_button_test.dart`，设了密码和没设密码两条都通过。安装包要重新编译 Flutter 后，完全退出再打开，漫画页地球图标应能弹出站源。
+- 未完成:
+  1. 没有推送到 GitHub。
+  2. 没有重新编译，也没有替换已安装的小果影视。本次只跑了上面这条测试。
+  3. 需要用户完全退出后，用这次源码重新编译再打开，确认地球按钮能切换站源。
+
 ### 2026-12-14 12:38（北京时间）
 
 - 修改方: Cursor

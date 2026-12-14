@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../core_bridge.dart';
@@ -37,6 +39,10 @@ class ComicOrder {
 /// 全应用共享的漫画数据源：单例化 [ComicStore] 与 [JmClient]，
 /// 缓存收藏与阅读进度，并通过 [ChangeNotifier] 向所有依赖方广播。
 class ComicController extends ChangeNotifier {
+  ComicController({Future<ComicStore> Function()? openStore})
+    : _openStore = openStore ?? ComicStore.open;
+
+  final Future<ComicStore> Function() _openStore;
   AppRepository? _repository;
   bool _opening = false;
   bool _disposed = false;
@@ -45,6 +51,8 @@ class ComicController extends ChangeNotifier {
   JmClient? _client;
   String _sourceId = 'jmcomic';
   List<ComicSite> _sites = const [];
+  bool _sitesKnown = false;
+  final List<Completer<void>> _siteWaiters = [];
   List<ComicOrder> _orders = const [];
   List<ComicFavorite> _favorites = const [];
   List<ComicProgress> _progress = const [];
@@ -61,6 +69,18 @@ class ComicController extends ChangeNotifier {
   }
 
   List<ComicSite> get sites => _sites;
+
+  /// 站源列表已经读过（含「一个都没有」）。设置还在读时，这个值可以先为 true。
+  bool get sitesKnown => _sitesKnown;
+
+  /// 等到 [_publishSites] 跑过。列表已经在手上时马上返回。
+  Future<void> whenSitesKnown() {
+    if (_sitesKnown || _disposed) return Future<void>.value();
+    final waiter = Completer<void>();
+    _siteWaiters.add(waiter);
+    return waiter.future;
+  }
+
   List<ComicOrder> get orders {
     if (_orders.isNotEmpty) return _orders;
     if (_sourceId == 'jmcomic') {
@@ -178,29 +198,24 @@ class ComicController extends ChangeNotifier {
   }
 
   Future<void> _open(AppRepository repository) async {
-    final store = _store ?? await ComicStore.open();
+    final store = _store ?? await _openStore();
     if (_disposed) return;
     _store = store;
     final saved = await store.selected();
     if (_disposed) return;
     if (saved.isNotEmpty) _sourceId = saved;
-    await _connect(repository);
+    try {
+      await _connect(repository);
+    } finally {
+      if (!_sitesKnown) _publishSites(const []);
+    }
   }
 
   Future<void> _connect(AppRepository repository) async {
     final store = _store;
     if (store == null) return;
-    ResourceSettings settings;
-    try {
-      settings = await repository.resourceSettings();
-    } on AppFailure {
-      // 锁定/非管理员环境下读取资源设置会被管理员校验拦截，
-      // 这里用默认值兜底，保证漫画站源列表仍能正常枚举与切换。
-      settings = const ResourceSettings();
-    }
-    if (_disposed) return;
-    final proxy = await ComicProxy.resolve(settings);
-    if (_disposed) return;
+    // 先拿站源列表并立刻广播。设了软件密码时，读资源设置会失败，
+    // 不能等那次失败和后面的 ping 结束才让地球按钮刷新。
     var sites = const <ComicSite>[];
     try {
       sites = _sitesOf(await repository.comicInvoke('sources'));
@@ -208,7 +223,7 @@ class ComicController extends ChangeNotifier {
       sites = const [ComicSite(id: 'jmcomic', name: '禁漫天堂')];
     }
     if (_disposed) return;
-    _sites = sites;
+    _publishSites(sites);
     if (sites.isEmpty) {
       _client?.close();
       _client = null;
@@ -221,6 +236,18 @@ class ComicController extends ChangeNotifier {
       _sourceId = sites.first.id;
       await store.saveSelected(_sourceId);
     }
+    if (_disposed) return;
+    ResourceSettings settings;
+    try {
+      settings = await repository.resourceSettings();
+    } on AppFailure {
+      // 锁定/非管理员环境下读取资源设置会被管理员校验拦截，
+      // 这里用默认值兜底，保证漫画站源列表仍能正常枚举与切换。
+      settings = const ResourceSettings();
+    }
+    if (_disposed) return;
+    final proxy = await ComicProxy.resolve(settings);
+    if (_disposed) return;
     Map<String, dynamic> ping;
     try {
       ping = await repository.comicInvoke('ping', source: _sourceId);
@@ -249,6 +276,18 @@ class ComicController extends ChangeNotifier {
     _progress = progress;
     _status = ComicStatus.ready;
     _notify();
+  }
+
+  void _publishSites(List<ComicSite> sites) {
+    _sites = sites;
+    _sitesKnown = true;
+    _notify();
+    if (_siteWaiters.isEmpty) return;
+    final waiters = List<Completer<void>>.of(_siteWaiters);
+    _siteWaiters.clear();
+    for (final waiter in waiters) {
+      if (!waiter.isCompleted) waiter.complete();
+    }
   }
 
   List<ComicSite> _sitesOf(Map<String, dynamic> data) {
@@ -288,6 +327,14 @@ class ComicController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _sitesKnown = true;
+    if (_siteWaiters.isNotEmpty) {
+      final waiters = List<Completer<void>>.of(_siteWaiters);
+      _siteWaiters.clear();
+      for (final waiter in waiters) {
+        if (!waiter.isCompleted) waiter.complete();
+      }
+    }
     _client?.close();
     _client = null;
     _store = null;
