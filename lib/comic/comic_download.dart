@@ -94,6 +94,34 @@ class ComicDownloadResult {
   final bool cancelled;
 }
 
+String comicDownloadMessage(ComicDownloadResult result) {
+  if (result.pages == 0) return '没有下载下来';
+  if (result.cancelled) return '已停止，保存了 ${result.pages} 页';
+  if (result.failed > 0) {
+    return '已保存 ${result.pages} 页，还有部分没有下下来';
+  }
+  return '已保存 ${result.pages} 页';
+}
+
+/// One comic download that can keep running after its dialog is closed.
+class ComicDownloadTask {
+  ComicDownloadTask({required this.client, required this.book});
+
+  final JmClient client;
+  final ComicBook book;
+  final cancel = ComicDownloadCancel();
+  ComicDownloadTick? tick;
+  ComicDownloadResult? result;
+
+  /// The dialog is closed and the download should stay visible as a bar.
+  var background = false;
+
+  /// The finished message was already shown.
+  var announced = false;
+
+  bool get running => result == null;
+}
+
 class ComicSavedChapter {
   const ComicSavedChapter({
     required this.id,

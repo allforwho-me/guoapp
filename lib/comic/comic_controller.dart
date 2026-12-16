@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core_bridge.dart';
 import '../resource_settings.dart';
+import 'comic_download.dart';
 import 'comic_store.dart';
 import 'jm_client.dart';
 
@@ -46,11 +47,24 @@ class ComicGroup {
 
 /// 全应用共享的漫画数据源：单例化 [ComicStore] 与 [JmClient]，
 /// 缓存收藏与阅读进度，并通过 [ChangeNotifier] 向所有依赖方广播。
+typedef ComicDownloadRunner =
+    Future<ComicDownloadResult> Function({
+      required JmClient client,
+      required ComicBook book,
+      ComicDownloadCancel? cancel,
+      void Function(ComicDownloadTick tick)? onTick,
+    });
+
 class ComicController extends ChangeNotifier {
-  ComicController({Future<ComicStore> Function()? openStore})
-    : _openStore = openStore ?? ComicStore.open;
+  ComicController({
+    Future<ComicStore> Function()? openStore,
+    ComicDownloadRunner? downloadRunner,
+  }) : _openStore = openStore ?? ComicStore.open,
+       _downloadRunner = downloadRunner ?? downloadComic;
 
   final Future<ComicStore> Function() _openStore;
+  final ComicDownloadRunner _downloadRunner;
+  ComicDownloadTask? _download;
   AppRepository? _repository;
   bool _opening = false;
   bool _disposed = false;
@@ -108,6 +122,53 @@ class ComicController extends ChangeNotifier {
   List<ComicFavorite> get favorites => _favorites;
   List<ComicProgress> get progress => _progress;
 
+  /// The comic download in progress, including one hidden to the background.
+  ComicDownloadTask? get download => _download;
+
+  /// Starts [book] downloading. A download that is already running is kept.
+  ComicDownloadTask startDownload(JmClient client, ComicBook book) {
+    final current = _download;
+    if (current != null && current.running) return current;
+    if (current != null) dismissDownload();
+    final task = ComicDownloadTask(client: client, book: book);
+    _download = task;
+    _notify();
+    unawaited(_finishDownload(task));
+    return task;
+  }
+
+  /// Brings a background download back into its dialog.
+  void showDownload() {
+    final task = _download;
+    if (task == null || !task.background) return;
+    task.background = false;
+    _notify();
+  }
+
+  /// Closes the dialog without stopping the download.
+  void moveDownloadToBackground() {
+    final task = _download;
+    if (task == null) return;
+    task.background = true;
+    _notify();
+  }
+
+  void cancelDownload() {
+    final task = _download;
+    if (task == null || !task.running || task.cancel.requested) return;
+    task.cancel.requested = true;
+    _notify();
+  }
+
+  /// Drops a finished download and closes a client that is no longer current.
+  void dismissDownload() {
+    final task = _download;
+    if (task == null || task.running) return;
+    _download = null;
+    _release(task.client);
+    _notify();
+  }
+
   /// 惰性初始化，幂等：首次调用才 open/ping/建 client；
   /// status 已 ready 或正在 opening 时直接返回。
   Future<void> ensureStarted(AppRepository repository) async {
@@ -158,7 +219,7 @@ class ComicController extends ChangeNotifier {
     _orders = const [];
     _groups = const [];
     _status = ComicStatus.loading;
-    _client?.close();
+    _release(_client);
     _client = null;
     _notify();
     try {
@@ -255,7 +316,7 @@ class ComicController extends ChangeNotifier {
     if (_disposed) return;
     _publishSites(sites);
     if (sites.isEmpty) {
-      _client?.close();
+      _release(_client);
       _client = null;
       _orders = const [];
       _status = ComicStatus.missing;
@@ -283,7 +344,7 @@ class ComicController extends ChangeNotifier {
       ping = await repository.comicInvoke('ping', source: _sourceId);
     } on AppFailure catch (error) {
       if (_disposed) return;
-      _client?.close();
+      _release(_client);
       _client = null;
       final missing = error.message.contains('还没有安装');
       _status = missing ? ComicStatus.missing : ComicStatus.failed;
@@ -293,7 +354,7 @@ class ComicController extends ChangeNotifier {
     if (_disposed) return;
     _orders = _ordersOf(ping);
     _groups = _groupsOf(ping);
-    _client?.close();
+    _release(_client);
     _client = JmClient(
       store: store,
       repository: repository,
@@ -367,6 +428,38 @@ class ComicController extends ChangeNotifier {
     ];
   }
 
+  Future<void> _finishDownload(ComicDownloadTask task) async {
+    ComicDownloadResult result;
+    try {
+      result = await _downloadRunner(
+        client: task.client,
+        book: task.book,
+        cancel: task.cancel,
+        onTick: (tick) {
+          if (_disposed || !identical(_download, task)) return;
+          task.tick = tick;
+          _notify();
+        },
+      );
+    } catch (_) {
+      result = const ComicDownloadResult(pages: 0, failed: 1, cancelled: false);
+    }
+    if (_disposed || !identical(_download, task)) {
+      if (!_disposed) _release(task.client);
+      return;
+    }
+    task.result = result;
+    _notify();
+  }
+
+  /// Closes [client] unless it is still fetching a background download.
+  void _release(JmClient? client) {
+    if (client == null) return;
+    final task = _download;
+    if (task != null && task.running && identical(task.client, client)) return;
+    client.close();
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -374,6 +467,10 @@ class ComicController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    final task = _download;
+    task?.cancel.requested = true;
+    _download = null;
+    if (task != null && !identical(task.client, _client)) task.client.close();
     _sitesKnown = true;
     if (_siteWaiters.isNotEmpty) {
       final waiters = List<Completer<void>>.of(_siteWaiters);

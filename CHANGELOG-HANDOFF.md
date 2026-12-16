@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-16 20:08（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/comic_download.dart、lib/comic/comic_controller.dart、lib/ui/comic/comic_download_dialog.dart、lib/ui/comic/comic_download_banner.dart、lib/ui/app.dart、test/comic_download_background_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 21904BC6B329A0AD25388074F1BA6C360B452E332716B76B323C6A6FD8E4298A。
+- 改了什么: 漫画下载对话框加了「后台」。点下去对话框关掉，下载继续。屏幕底部留一条进度，点它能把对话框打开，也可以在这条上取消。下完后提示保存了多少页。换站源时不会把正在下的连接关掉。
+- 为什么: 用户要求下载时可以收到后台，不必一直停在下载框上。
+- 怎么验证: `flutter test test/comic_download_background_test.dart test/comic_download_test.dart test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里点「后台」后下载还在跑，进度条还在，结束后提示已保存 4 页。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里把一本漫画收到后台再接着翻别的页。没有推送到 GitHub。正在运行的小果影视要关掉再打开。
+
 ### 2026-12-16 19:51（北京时间）
 
 - 修改方: Cursor

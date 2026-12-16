@@ -14,6 +14,7 @@ import '../local_store.dart';
 import '../theme_color.dart';
 import 'app_scope.dart';
 import 'comic/comic_context.dart';
+import 'comic/comic_download_banner.dart';
 import 'cover_blur.dart';
 import 'device_registration.dart';
 import 'shell/app_shell.dart';
@@ -380,7 +381,10 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
                             policy: ReadingOrderTraversalPolicy(
                               requestFocusCallback: revealFocus,
                             ),
-                            child: child!,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [child!, const ComicDownloadBanner()],
+                            ),
                           ),
                         ),
                       );

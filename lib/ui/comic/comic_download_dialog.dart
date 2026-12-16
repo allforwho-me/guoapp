@@ -1,84 +1,81 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import '../../comic/comic_controller.dart';
 import '../../comic/comic_download.dart';
 import '../../comic/jm_client.dart';
+import 'comic_context.dart';
 
 Future<void> showComicDownload(
   BuildContext context, {
   required JmClient client,
   required ComicBook book,
 }) async {
-  final result = await showDialog<ComicDownloadResult>(
+  final comic = ComicContext.of(context);
+  final current = comic.download;
+  if (current == null || !current.running) comic.startDownload(client, book);
+  comic.showDownload();
+  final background = await showDialog<bool>(
     context: context,
+    useRootNavigator: false,
     barrierDismissible: false,
-    builder: (context) => _ComicDownloadDialog(client: client, book: book),
+    builder: (context) => const _ComicDownloadDialog(),
   );
-  if (!context.mounted || result == null) return;
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  final text = result.pages == 0
-      ? '没有下载下来'
-      : result.cancelled
-      ? '已停止，保存了 ${result.pages} 页'
-      : result.failed > 0
-      ? '已保存 ${result.pages} 页，还有部分没有下下来'
-      : '已保存 ${result.pages} 页';
-  messenger?.showSnackBar(SnackBar(content: Text(text)));
+  if (!context.mounted) {
+    if (comic.download?.running ?? false) comic.moveDownloadToBackground();
+    return;
+  }
+  if (background == true && (comic.download?.running ?? false)) {
+    comic.moveDownloadToBackground();
+    return;
+  }
+  _announce(context, comic);
 }
 
-class _ComicDownloadDialog extends StatefulWidget {
-  const _ComicDownloadDialog({required this.client, required this.book});
-
-  final JmClient client;
-  final ComicBook book;
-
-  @override
-  State<_ComicDownloadDialog> createState() => _ComicDownloadDialogState();
+void _announce(BuildContext context, ComicController comic) {
+  final task = comic.download;
+  final result = task?.result;
+  if (task == null || result == null || task.announced) return;
+  task.announced = true;
+  ScaffoldMessenger.maybeOf(
+    context,
+  )?.showSnackBar(SnackBar(content: Text(comicDownloadMessage(result))));
+  comic.dismissDownload();
 }
 
-class _ComicDownloadDialogState extends State<_ComicDownloadDialog> {
-  final _cancel = ComicDownloadCancel();
-  ComicDownloadTick? _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_run());
-  }
-
-  Future<void> _run() async {
-    final result = await downloadComic(
-      client: widget.client,
-      book: widget.book,
-      cancel: _cancel,
-      onTick: (tick) {
-        if (mounted) setState(() => _tick = tick);
-      },
-    );
-    if (!mounted) return;
-    Navigator.of(context).pop(result);
-  }
+class _ComicDownloadDialog extends StatelessWidget {
+  const _ComicDownloadDialog();
 
   @override
   Widget build(BuildContext context) {
-    final tick = _tick;
+    final comic = ComicContext.of(context);
+    final shown = comic.download;
+    if (shown == null) {
+      return const AlertDialog(title: Text('正在下载'));
+    }
+    final result = shown.result;
+    if (result != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) navigator.pop(false);
+      });
+    }
+    final tick = shown.tick;
     final waiting = tick == null || tick.pageCount == 0;
     final title = tick == null
         ? '正在准备'
         : '${tick.chapterTitle}  ${tick.chapterIndex}/${tick.chapterCount}';
+    final bookTitle = shown.book.title.trim();
     return AlertDialog(
-      title: const Text('正在下载'),
+      title: Text(bookTitle.isEmpty ? '正在下载' : bookTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title),
+          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 12),
           LinearProgressIndicator(
-            value: waiting || tick.pageCount == 0
-                ? null
-                : tick.pageDone / tick.pageCount,
+            value: waiting ? null : tick.pageDone / tick.pageCount,
           ),
           const SizedBox(height: 8),
           Text(waiting ? '正在读取章节' : '${tick.pageDone}/${tick.pageCount}'),
@@ -86,10 +83,16 @@ class _ComicDownloadDialogState extends State<_ComicDownloadDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _cancel.requested
+          onPressed: shown.running
+              ? () => Navigator.of(context).pop(true)
+              : null,
+          child: const Text('后台'),
+        ),
+        TextButton(
+          onPressed: !shown.running || shown.cancel.requested
               ? null
-              : () => setState(() => _cancel.requested = true),
-          child: Text(_cancel.requested ? '正在停止' : '取消'),
+              : comic.cancelDownload,
+          child: Text(shown.cancel.requested ? '正在停止' : '取消'),
         ),
       ],
     );
