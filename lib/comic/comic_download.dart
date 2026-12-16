@@ -122,6 +122,21 @@ class ComicLibrary {
     );
   }
 
+  Future<List<ComicSavedBook>> listAll() async {
+    if (!await root.exists()) return const [];
+    final books = <ComicSavedBook>[];
+    await for (final sourceDir in root.list()) {
+      if (sourceDir is! Directory) continue;
+      await for (final albumDir in sourceDir.list()) {
+        if (albumDir is! Directory) continue;
+        final book = await _read(albumDir);
+        if (book != null && book.chapters.isNotEmpty) books.add(book);
+      }
+    }
+    books.sort((a, b) => b.at.compareTo(a.at));
+    return books;
+  }
+
   Future<List<ComicSavedBook>> list(String source) async {
     final parent = Directory(path.join(root.path, comicDownloadFolder(source)));
     if (!await parent.exists()) return const [];

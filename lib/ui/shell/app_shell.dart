@@ -313,6 +313,7 @@ class AppShellState extends State<AppShell> {
     AppTab.explore => ExplorePage(key: _explore, store: widget.store),
     AppTab.comic => const ComicPage(),
     AppTab.favoriteComic => FavoriteComicPage(
+      active: _tab == AppTab.favoriteComic,
       onBrowse: () => _select(AppTab.comic),
     ),
     AppTab.follow => FollowPage(

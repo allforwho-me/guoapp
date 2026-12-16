@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-16 16:52（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/comic/favorite_comic_page.dart、lib/ui/comic/comic_page.dart、lib/ui/shell/app_shell.dart、lib/comic/comic_download.dart、test/comic_download_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 5FC8C202BA8F3D7F63AF6CF59CCBE1D3879E1FC3629E51BB95909F8F450779B0。
+- 改了什么: 已下载从漫画浏览页挪到追漫。追漫顶部可以在收藏和已下载之间切换。已下载按站源分组，点进一本打开下载详情，能看章节并删除。浏览页不再放已下载。
+- 为什么: 用户要求把下载详情放进追漫，并自由切换收藏和已下载。
+- 怎么验证: `flutter test test/comic_download_test.dart test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。两个站源的下载会一起列出来。`flutter build windows --release --no-pub` 成功，两份 app.so 已替换。
+- 未完成: 没有在窗口里点开追漫切换。没有推送到 GitHub。正在运行的小果影视要关掉再打开。
+
 ### 2026-12-16 16:19（北京时间）
 
 - 修改方: Cursor

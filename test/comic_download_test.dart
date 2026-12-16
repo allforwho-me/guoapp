@@ -69,4 +69,32 @@ void main() {
       expect(await library.list(source), isEmpty);
     },
   );
+
+  test('downloaded books from every source are listed together', () async {
+    final root = await Directory.systemTemp.createTemp('comic-download-all');
+    addTearDown(() => root.delete(recursive: true));
+    final library = ComicLibrary(root);
+    for (final source in ['jmcomic', 'wnacg']) {
+      final folder = library.folderOf(source, '1');
+      final page = File('${folder.path}/ch/0001.img');
+      await page.parent.create(recursive: true);
+      await page.writeAsBytes(List<int>.filled(64, 3));
+      await library.merge(
+        source: source,
+        albumId: '1',
+        title: source,
+        author: '',
+        coverFile: '',
+        replaceTitle: true,
+        chapter: ComicSavedChapter(
+          id: '1',
+          title: '整本',
+          sort: 1,
+          files: [page.path],
+        ),
+      );
+    }
+    final all = await library.listAll();
+    expect(all.map((book) => book.source).toSet(), {'jmcomic', 'wnacg'});
+  });
 }
