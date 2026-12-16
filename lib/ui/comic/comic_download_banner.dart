@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../comic/comic_download.dart';
-import '../app_scope.dart';
 import 'comic_context.dart';
 import 'comic_download_dialog.dart';
 
@@ -24,7 +23,9 @@ class ComicDownloadBanner extends StatelessWidget {
             task.announced = true;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!context.mounted) return;
-              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              messenger?.clearSnackBars();
+              messenger?.showSnackBar(
                 SnackBar(content: Text(comicDownloadMessage(result))),
               );
               comic.dismissDownload();
@@ -40,14 +41,9 @@ class ComicDownloadBanner extends StatelessWidget {
         final detail = waiting
             ? '正在准备'
             : '${tick.chapterIndex}/${tick.chapterCount} 话 · ${tick.pageDone}/${tick.pageCount}';
-        final form = AppScope.formFactorOf(context);
-        final bottom =
-            MediaQuery.viewPaddingOf(context).bottom +
-            (form == FormFactor.phone ? 88 : 24);
-        return Positioned(
-          left: 16,
-          right: 16,
-          bottom: bottom,
+        final top = MediaQuery.paddingOf(context).top + 8;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, top, 16, 0),
           child: Material(
             elevation: 6,
             borderRadius: BorderRadius.circular(12),

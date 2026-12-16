@@ -113,9 +113,10 @@ void main() {
     expect(comic.download?.cancel.requested, isFalse);
     expect(find.textContaining('1/4'), findsOneWidget);
 
+    expect(find.text('已转到后台，下载还在继续'), findsOneWidget);
     gate.complete();
     await tester.pump();
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     expect(find.text('已保存 4 页'), findsOneWidget);
     expect(comic.download, isNull);
   });

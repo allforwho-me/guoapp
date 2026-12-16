@@ -438,7 +438,9 @@ class ComicController extends ChangeNotifier {
         onTick: (tick) {
           if (_disposed || !identical(_download, task)) return;
           task.tick = tick;
-          _notify();
+          try {
+            _notify();
+          } catch (_) {}
         },
       );
     } catch (_) {

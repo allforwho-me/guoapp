@@ -20,14 +20,17 @@ Future<void> showComicDownload(
     barrierDismissible: false,
     builder: (context) => const _ComicDownloadDialog(),
   );
-  if (!context.mounted) {
-    if (comic.download?.running ?? false) comic.moveDownloadToBackground();
+  final task = comic.download;
+  if (task != null && task.running && (background == true || task.background)) {
+    if (!task.background) comic.moveDownloadToBackground();
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(const SnackBar(content: Text('已转到后台，下载还在继续')));
+    }
     return;
   }
-  if (background == true && (comic.download?.running ?? false)) {
-    comic.moveDownloadToBackground();
-    return;
-  }
+  if (!context.mounted) return;
   _announce(context, comic);
 }
 
@@ -84,7 +87,10 @@ class _ComicDownloadDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: shown.running
-              ? () => Navigator.of(context).pop(true)
+              ? () {
+                  comic.moveDownloadToBackground();
+                  Navigator.of(context).pop(true);
+                }
               : null,
           child: const Text('后台'),
         ),

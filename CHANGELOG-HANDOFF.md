@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-16 20:30（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/comic/comic_download_dialog.dart、lib/ui/comic/comic_download_banner.dart、lib/ui/app.dart、lib/comic/comic_controller.dart、test/comic_download_background_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 7BDE51B0260223B03CBD87892FF836B9230DB38902FDB88788A99DDD38AEBD37。
+- 改了什么: 点「后台」时先标记下载继续，再关对话框。屏幕顶部留下进度条，并提示「已转到后台，下载还在继续」。下完后的提示会马上换上，不再排在上一条后面。
+- 为什么: 点后台后对话框消失，底部那条进度又不显眼，看起来像下载断了。磁盘上的页还在继续写入，这一本最后 141 页都保存了。
+- 怎么验证: `flutter test test/comic_download_background_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。点后台后下载仍在跑，出现继续下载的提示，结束后提示已保存 4 页。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里再点一次后台看顶部进度。没有推送到 GitHub。正在运行的小果影视要关掉再打开。
+
 ### 2026-12-16 20:08（北京时间）
 
 - 修改方: Cursor
