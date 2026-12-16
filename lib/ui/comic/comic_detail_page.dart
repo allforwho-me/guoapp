@@ -4,24 +4,34 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../comic/blocklist.dart';
+import '../../comic/comic_download.dart';
 import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
 import '../shell/app_shell.dart';
 import '../widgets/status_view.dart';
+import 'comic_download_dialog.dart';
 import 'comic_reader_page.dart';
 
 class ComicDetailPage extends StatefulWidget {
-  const ComicDetailPage({super.key, required this.client, required this.book});
+  const ComicDetailPage({
+    super.key,
+    required this.client,
+    required this.book,
+    this.saved,
+  });
 
   final JmClient client;
   final ComicBook book;
+  final ComicSavedBook? saved;
 
   @override
   State<ComicDetailPage> createState() => _ComicDetailPageState();
 }
 
 class _ComicDetailPageState extends State<ComicDetailPage> {
-  late Future<ComicBook> _detail = widget.client.album(widget.book.id);
+  late Future<ComicBook> _detail = widget.saved == null
+      ? widget.client.album(widget.book.id)
+      : Future.value(widget.saved!.toBook());
   var _saved = false;
 
   @override
@@ -101,8 +111,9 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
             itemCount: chapters.length + 1,
-            separatorBuilder: (_, index) =>
-                index == 0 ? const SizedBox(height: 8) : const Divider(height: 1),
+            separatorBuilder: (_, index) => index == 0
+                ? const SizedBox(height: 8)
+                : const Divider(height: 1),
             itemBuilder: (context, index) {
               if (index == 0) {
                 return _Heading(
@@ -111,6 +122,18 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                   tags: tags,
                   saved: _saved,
                   onFavorite: () => unawaited(_toggle(book)),
+                  onDownload: widget.saved == null
+                      ? () => unawaited(
+                          showComicDownload(
+                            context,
+                            client: widget.client,
+                            book: book,
+                          ),
+                        )
+                      : null,
+                  onDelete: widget.saved == null
+                      ? null
+                      : () => unawaited(_deleteSaved()),
                   onTag: (tag) => Navigator.of(context).pop(tag),
                 );
               }
@@ -130,6 +153,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                     chapterId: chapter.id,
                     title: chapter.title.isEmpty ? book.title : chapter.title,
                     chapters: chapters,
+                    localLibrary: widget.saved?.localLibrary,
                   ),
                 ),
               );
@@ -138,6 +162,34 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         },
       ),
     );
+  }
+
+  Future<void> _deleteSaved() async {
+    final saved = widget.saved;
+    if (saved == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除下载'),
+        content: const Text('这本已下载的漫画会从本机删掉。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await ComicLibrary(
+      widget.client.store.downloads,
+    ).delete(saved.source, saved.id);
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 }
 
@@ -148,6 +200,8 @@ class _Heading extends StatelessWidget {
     required this.tags,
     required this.saved,
     required this.onFavorite,
+    required this.onDownload,
+    required this.onDelete,
     required this.onTag,
   });
 
@@ -156,6 +210,8 @@ class _Heading extends StatelessWidget {
   final List<String> tags;
   final bool saved;
   final VoidCallback onFavorite;
+  final VoidCallback? onDownload;
+  final VoidCallback? onDelete;
   final ValueChanged<String> onTag;
 
   @override
@@ -191,17 +247,32 @@ class _Heading extends StatelessWidget {
                       Text(book.author, style: theme.textTheme.bodyMedium),
                     ],
                     const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton.tonalIcon(
-                        onPressed: onFavorite,
-                        icon: Icon(
-                          saved
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_border_rounded,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: onFavorite,
+                          icon: Icon(
+                            saved
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                          ),
+                          label: Text(saved ? '已收藏' : '收藏'),
                         ),
-                        label: Text(saved ? '已收藏' : '收藏'),
-                      ),
+                        if (onDownload != null)
+                          FilledButton.tonalIcon(
+                            onPressed: onDownload,
+                            icon: const Icon(Icons.download_rounded),
+                            label: const Text('下载'),
+                          ),
+                        if (onDelete != null)
+                          FilledButton.tonalIcon(
+                            onPressed: onDelete,
+                            icon: const Icon(Icons.delete_outline_rounded),
+                            label: const Text('删除下载'),
+                          ),
+                      ],
                     ),
                   ],
                 ),

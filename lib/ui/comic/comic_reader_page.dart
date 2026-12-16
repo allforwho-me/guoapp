@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
 import '../../comic/reader_paging.dart';
+import 'comic_download_dialog.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/status_view.dart';
 
@@ -21,6 +22,7 @@ class ComicReaderPage extends StatefulWidget {
     required this.title,
     this.chapters = const [],
     this.initialPage = 0,
+    this.localLibrary,
   });
 
   final JmClient client;
@@ -29,6 +31,9 @@ class ComicReaderPage extends StatefulWidget {
   final String title;
   final List<ComicChapterLink> chapters;
   final int initialPage;
+
+  /// Chapter id to local page file URIs. When set, those chapters are not fetched.
+  final Map<String, List<String>>? localLibrary;
 
   @override
   State<ComicReaderPage> createState() => _ComicReaderPageState();
@@ -169,6 +174,29 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
   }
 
   Future<void> _loadInitial() async {
+    final local = widget.localLibrary?[widget.chapterId];
+    if (local != null) {
+      if (!mounted) return;
+      setState(() {
+        _frames = _framesOf(
+          ComicChapter(
+            id: widget.chapterId,
+            albumId: widget.albumId,
+            title: widget.title,
+            scrambleId: 0,
+            pages: local,
+          ),
+          widget.title,
+        );
+        _pageKeys
+          ..clear()
+          ..addAll([for (var i = 0; i < _frames.length; i++) GlobalKey()]);
+        _loading = false;
+        _error = local.isEmpty ? StateError('这一话没有下载内容') : null;
+      });
+      if (local.isNotEmpty) _scheduleJump();
+      return;
+    }
     try {
       final chapter = await widget.client.chapter(
         widget.chapterId,
@@ -448,6 +476,36 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     }
     setState(() => _appending = true);
     final link = _links[next];
+    final local = widget.localLibrary?[link.id];
+    if (widget.localLibrary != null) {
+      if (!mounted) return;
+      if (local == null || local.isEmpty) {
+        setState(() {
+          _appending = false;
+          _noMore = true;
+        });
+        return;
+      }
+      final title = link.title.isEmpty ? widget.title : link.title;
+      setState(() {
+        _frames.addAll(
+          _framesOf(
+            ComicChapter(
+              id: link.id,
+              albumId: widget.albumId,
+              title: title,
+              scrambleId: 0,
+              pages: local,
+            ),
+            title,
+          ),
+        );
+        _tailId = link.id;
+        _appending = false;
+        _noMore = next + 1 >= _links.length;
+      });
+      return;
+    }
     try {
       final chapter = await widget.client.chapter(
         link.id,
@@ -492,6 +550,7 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
           chapterId: chapter.id,
           title: chapter.title.isEmpty ? widget.title : chapter.title,
           chapters: _links,
+          localLibrary: widget.localLibrary,
         ),
       ),
     );
@@ -543,6 +602,31 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
     return on;
   }
 
+  Future<void> _downloadChapter() async {
+    final link = _links.cast<ComicChapterLink?>().firstWhere(
+      (item) => item?.id == widget.chapterId,
+      orElse: () => null,
+    );
+    await showComicDownload(
+      context,
+      client: widget.client,
+      book: ComicBook(
+        id: widget.albumId,
+        title: widget.title,
+        author: '',
+        tags: const [],
+        cover: '',
+        chapters: [
+          ComicChapterLink(
+            id: widget.chapterId,
+            title: link?.title.isNotEmpty == true ? link!.title : widget.title,
+            sort: link?.sort ?? 1,
+          ),
+        ],
+      ),
+    );
+  }
+
   void _zoomBy(double factor) {
     final next = (_zoom * factor).clamp(0.5, 4.0);
     if (next == _zoom) return;
@@ -570,6 +654,13 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                   tooltip: '下一话',
                   onPressed: () => _openSibling(1),
                   icon: const Icon(Icons.skip_next_rounded),
+                ),
+                IconButton(
+                  tooltip: '下载这一话',
+                  onPressed: _loading || widget.localLibrary != null
+                      ? null
+                      : () => unawaited(_downloadChapter()),
+                  icon: const Icon(Icons.download_rounded),
                 ),
                 IconButton(
                   tooltip: '阅读设置',

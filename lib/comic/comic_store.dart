@@ -172,6 +172,7 @@ class ComicStore {
   File get _readerSettings =>
       File(path.join(directory.path, 'reader-settings.json'));
   Directory get cache => Directory(path.join(directory.path, 'cache'));
+  Directory get downloads => Directory(path.join(directory.path, 'downloads'));
 
   Future<ComicSourceFile> source() async {
     try {

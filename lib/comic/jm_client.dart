@@ -244,6 +244,8 @@ class JmClient {
     required int scrambleId,
     required int albumId,
   }) async {
+    final local = await _readLocal(url);
+    if (local != null) return local;
     final cached = await _readCache(url);
     if (cached != null) return cached;
     final bytes = await _bytes(url);
@@ -264,6 +266,8 @@ class JmClient {
   }
 
   Future<Uint8List> loadCover(String url) async {
+    final local = await _readLocal(url);
+    if (local != null) return local;
     final cached = await _readCache(url);
     if (cached != null) return cached;
     final bytes = await _bytes(url);
@@ -314,15 +318,20 @@ class JmClient {
       author: data['author']?.toString() ?? '',
       tags: _texts(data['tags']),
       cover: data['cover']?.toString() ?? '',
-      chapters: [
-        for (final item in data['chapters'] as List? ?? const [])
-          if (item is Map)
-            ComicChapterLink(
-              id: item['id']?.toString() ?? '',
-              title: item['title']?.toString() ?? '',
-              sort: int.tryParse(item['sort']?.toString() ?? '') ?? 0,
-            ),
-      ].where((item) => item.id.isNotEmpty && !comicBlocked([item.title])).toList(),
+      chapters:
+          [
+                for (final item in data['chapters'] as List? ?? const [])
+                  if (item is Map)
+                    ComicChapterLink(
+                      id: item['id']?.toString() ?? '',
+                      title: item['title']?.toString() ?? '',
+                      sort: int.tryParse(item['sort']?.toString() ?? '') ?? 0,
+                    ),
+              ]
+              .where(
+                (item) => item.id.isNotEmpty && !comicBlocked([item.title]),
+              )
+              .toList(),
     );
   }
 
@@ -381,6 +390,14 @@ class JmClient {
       }
     }
     throw last ?? StateError('图片没有响应');
+  }
+
+  Future<Uint8List?> _readLocal(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'file') return null;
+    final file = File.fromUri(uri);
+    if (!await file.exists()) throw StateError('图片没有响应');
+    return file.readAsBytes();
   }
 
   Future<Uint8List?> _readCache(String url) async {

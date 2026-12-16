@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../comic/blocklist.dart';
 import '../../comic/comic_controller.dart';
+import '../../comic/comic_download.dart';
 import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
 import '../app_scope.dart';
@@ -45,6 +46,8 @@ class _ComicPageState extends State<ComicPage> {
   var _comicCallback = false;
   ComicController? _comicListen;
   String? _message;
+  var _downloads = <ComicSavedBook>[];
+  JmClient? _fallback;
 
   ComicController get _comic => _comicListen ?? ComicContext.of(context);
 
@@ -105,6 +108,7 @@ class _ComicPageState extends State<ComicPage> {
     if (sourceChanged) {
       _generation++;
       _reloading = '';
+      if (_shelf == 'download') unawaited(_loadDownloads());
     }
     setState(() {
       if (sourceChanged && _shelf == 'browse') {
@@ -133,8 +137,26 @@ class _ComicPageState extends State<ComicPage> {
   @override
   void dispose() {
     _comicListen?.removeListener(_onComic);
+    _fallback?.close();
     _search.dispose();
     super.dispose();
+  }
+
+  JmClient? _readerClient() {
+    final existing = _comic.client;
+    if (existing != null) return existing;
+    final store = _comic.store;
+    if (store == null) return null;
+    if (_fallback != null && _fallback!.source == _comic.sourceId) {
+      return _fallback;
+    }
+    _fallback?.close();
+    _fallback = JmClient(
+      store: store,
+      repository: AppScope.of(context).repository,
+      source: _comic.sourceId,
+    );
+    return _fallback;
   }
 
   String get _browse => _childId.isNotEmpty ? _childId : _groupId;
@@ -200,7 +222,12 @@ class _ComicPageState extends State<ComicPage> {
         });
         return;
       }
-      final books = await client.search(_query, 1, order: _order, group: _browse);
+      final books = await client.search(
+        _query,
+        1,
+        order: _order,
+        group: _browse,
+      );
       if (!mounted || generation != _generation || _comic.sourceId != source) {
         return;
       }
@@ -264,7 +291,12 @@ class _ComicPageState extends State<ComicPage> {
     final page = _page + 1;
     setState(() => _loading = true);
     try {
-      final books = await client.search(_query, page, order: _order, group: _browse);
+      final books = await client.search(
+        _query,
+        page,
+        order: _order,
+        group: _browse,
+      );
       if (!mounted || generation != _generation) return;
       final fresh = comicFreshBooks(_books, _ordered(books));
       setState(() {
@@ -413,6 +445,7 @@ class _ComicPageState extends State<ComicPage> {
                   for (final item in const [
                     ('浏览', 'browse'),
                     ('收藏', 'favorite'),
+                    ('已下载', 'download'),
                   ])
                     ChoiceChip(
                       label: Text(item.$1),
@@ -420,6 +453,7 @@ class _ComicPageState extends State<ComicPage> {
                       onSelected: (_) {
                         setState(() => _shelf = item.$2);
                         if (_shelf == 'browse') unawaited(_reload());
+                        if (_shelf == 'download') unawaited(_loadDownloads());
                       },
                     ),
                   if (_shelf == 'browse')
@@ -458,6 +492,13 @@ class _ComicPageState extends State<ComicPage> {
 
   Widget _body() {
     final comic = _comic;
+    if (_shelf == 'download') {
+      final reader = _readerClient();
+      if (reader == null) {
+        return const StatusView.loading(title: '正在读取下载');
+      }
+      return _downloadBody(reader);
+    }
     final client = comic.client;
     if (comic.status == ComicStatus.missing) {
       return StatusView(
@@ -581,6 +622,67 @@ class _ComicPageState extends State<ComicPage> {
               saved: true,
               onOpen: () => unawaited(_openBook(book)),
               onFavorite: () => unawaited(_toggleFavorite(book)),
+              onTag: _searchTag,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _loadDownloads() async {
+    final store = _comic.store;
+    if (store == null) return;
+    final rows = await ComicLibrary(store.downloads).list(_comic.sourceId);
+    if (!mounted || _shelf != 'download') return;
+    setState(() {
+      _downloads = [
+        for (final book in rows)
+          if (!comicBlocked([book.title, book.author])) book,
+      ];
+    });
+  }
+
+  Future<void> _openSaved(ComicSavedBook saved) async {
+    final client = _readerClient();
+    if (client == null) return;
+    await openPage<void>(
+      context,
+      (_) =>
+          ComicDetailPage(client: client, book: saved.toBook(), saved: saved),
+    );
+    if (!mounted) return;
+    await _loadDownloads();
+  }
+
+  Widget _downloadBody(JmClient client) {
+    if (_downloads.isEmpty) {
+      return const StatusView(
+        icon: Icons.download_rounded,
+        title: '还没有下载',
+        message: '在漫画详情里点下载，之后可以在这里打开。',
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = _columns(context, constraints.maxWidth);
+        return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 16,
+            childAspectRatio: 0.54,
+          ),
+          itemCount: _downloads.length,
+          itemBuilder: (context, index) {
+            final saved = _downloads[index];
+            return _Card(
+              book: saved.toBook(),
+              client: client,
+              saved: _favoriteIds.contains(saved.id),
+              onOpen: () => unawaited(_openSaved(saved)),
+              onFavorite: () => unawaited(_toggleFavorite(saved.toBook())),
               onTag: _searchTag,
             );
           },

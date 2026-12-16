@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-16 16:19（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/comic_download.dart、lib/comic/comic_store.dart、lib/comic/jm_client.dart、lib/ui/comic/comic_download_dialog.dart、lib/ui/comic/comic_detail_page.dart、lib/ui/comic/comic_reader_page.dart、lib/ui/comic/comic_page.dart、test/comic_download_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 4E3F042DAEDE2E3F4EE23F5EE9D97FDBB1997BB9AB81F788A81A118D66A1576A。
+- 改了什么: 漫画详情可以下载整本，阅读页可以下载当前这一话。图片保存在本机漫画目录的 downloads 里。漫画页书名、收藏那一排加上「已下载」，点开后不用再向网站要正文。已下载的详情里可以删除。
+- 为什么: 用户要求给漫画加下载。
+- 怎么验证: `flutter test test/comic_download_test.dart test/comic_reader_paging_test.dart test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。下载目录会记住书名，后补的一话不会把书名改掉。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里实际下一本。没有推送到 GitHub。正在运行的小果影视要关掉再打开，才会出现下载按钮。
+
 ### 2026-12-14 20:01（北京时间）
 
 - 修改方: Cursor
