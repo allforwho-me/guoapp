@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-16 19:51（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/comic/comic_page.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 71E27949708DB6458D53251613CDFCF986E4E5079B08739461CE01EB3172C792。
+- 改了什么: 漫画浏览页的站源分类改成和黄果 AI 发现页一样的下划线分类栏。第一项是全部，后面是这个站源自己的大分类。分类多到放不下时，右侧可以打开全部分类。点开一个大分类后，它的小分类仍出现在分类栏下面。书名、标签、浏览、收藏和排序留在原来的小按钮上。
+- 为什么: 用户要求先看黄果 AI 的分类做法，再给漫画各站源加上同样的分类。各站分类数据已经在，只是挤在筛选按钮里，不像发现页那一排。
+- 怎么验证: `flutter test test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里点「韩漫」后才出现「更新中」，请求带上对应分类。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里逐个点开分类。禁漫天堂当前接口忽略分类参数，列表不会变，所以仍没有它的分类栏。没有推送到 GitHub。正在运行的小果影视要关掉再打开。
+
 ### 2026-12-16 17:02（北京时间）
 
 - 修改方: Cursor

@@ -9,6 +9,8 @@ import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
 import '../app_scope.dart';
 import '../shell/app_shell.dart';
+import '../widgets/category_tabs.dart';
+import '../widgets/choice_panel.dart';
 import '../widgets/page_header.dart';
 import '../widgets/search_field.dart';
 import '../widgets/status_view.dart';
@@ -147,16 +149,28 @@ class _ComicPageState extends State<ComicPage> {
   }
 
   void _pickGroup(String id) {
+    if (_groupId == id && _childId.isEmpty) return;
     setState(() {
-      if (_groupId == id) {
-        _groupId = '';
-        _childId = '';
-      } else {
-        _groupId = id;
-        _childId = '';
-      }
+      _groupId = id;
+      _childId = '';
     });
     if (_shelf == 'browse') unawaited(_reload());
+  }
+
+  Future<void> _pickCategory(BuildContext anchor) async {
+    final value = await showChoicePanel<String>(
+      context: anchor,
+      title: '全部分类',
+      options: [
+        const ChoiceOption('', '全部'),
+        for (final group in _comic.groups)
+          ChoiceOption(group.id, group.name),
+      ],
+      selected: _groupId,
+      grid: ChoiceGrid.categories,
+    );
+    if (value == null || !mounted) return;
+    _pickGroup(value);
   }
 
   void _pickChild(String id) {
@@ -403,8 +417,38 @@ class _ComicPageState extends State<ComicPage> {
               onSubmitted: _submit,
             ),
           ),
+          if (_shelf == 'browse' && _comic.groups.isNotEmpty)
+            CategoryTabs<String>(
+              options: [
+                const ChoiceOption('', '全部'),
+                for (final group in _comic.groups)
+                  ChoiceOption(group.id, group.name),
+              ],
+              selected: _groupId,
+              onSelected: _pickGroup,
+              onShowAll: _pickCategory,
+            ),
+          if (_shelf == 'browse' && _openChildren.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final child in _openChildren)
+                      ChoiceChip(
+                        label: Text(child.name),
+                        selected: _childId == child.id,
+                        onSelected: (_) => _pickChild(child.id),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Wrap(
@@ -441,20 +485,6 @@ class _ComicPageState extends State<ComicPage> {
                           _order = item.id;
                           unawaited(_reload());
                         },
-                      ),
-                  if (_shelf == 'browse')
-                    for (final group in _comic.groups)
-                      ChoiceChip(
-                        label: Text(group.name),
-                        selected: _groupId == group.id,
-                        onSelected: (_) => _pickGroup(group.id),
-                      ),
-                  if (_shelf == 'browse')
-                    for (final child in _openChildren)
-                      ChoiceChip(
-                        label: Text(child.name),
-                        selected: _childId == child.id,
-                        onSelected: (_) => _pickChild(child.id),
                       ),
                 ],
               ),
