@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-16 17:02（北京时间）
+
+- 修改方: Cursor
+- 文件: modules/drmh/main.js、modules/drmh/manifest.json、modules/index.json、lib/comic/comic_download.dart、lib/ui/comic/favorite_comic_page.dart、test/comic_download_test.dart、CHANGELOG-HANDOFF.md。大人漫画脚本已复制到 userdata\modules\drmh。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 C485838424890C6C74308444F19C5C26EE1731B4743091444269359C2C1717DB。
+- 改了什么: 大人漫画详情改从书名和封面缩略图读取，不再把「阅读」「继续读」当成书名或章节。章节用「第01话」这类名字。下载时补上书名、封面和章节名。已下载里如果缺封面或名字是按钮文字，打开追漫时会补上，卡片显示章节名。
+- 为什么: 已下载只显示占位图，书名是「阅读」，章节是「继续读」。站点详情页的书名、封面和话数都在，解析读到了阅读按钮上。
+- 怎么验证: `flutter test test/comic_download_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。对照大人漫画一本详情页，封面在缩略图的 data-original 上，章节链接文字是第01话，阅读按钮会被跳过。`flutter build windows --release --no-pub` 成功。node --check 通过。
+- 未完成: 没有在窗口里重新打开已下载看封面是否补上。没有推送到 GitHub。正在运行的小果影视要关掉再打开，再进一次追漫的已下载。
+
 ### 2026-12-16 16:52（北京时间）
 
 - 修改方: Cursor

@@ -9,6 +9,50 @@ import 'comic_store.dart';
 import 'jm_client.dart';
 
 /// Folder name for one album or chapter id. Stable, and safe as a path segment.
+const _genericLabels = {
+  '',
+  '阅读',
+  '继续读',
+  '收藏',
+  '分享',
+  '复制链接',
+  '整本',
+  '漫画',
+  '漫画信息',
+};
+
+/// Button text that should not be stored as a book or chapter name.
+bool comicLabelIsGeneric(String text) => _genericLabels.contains(text.trim());
+
+/// Prefer a real title over a button label such as "阅读".
+String comicPreferredLabel(String preferred, String fallback) {
+  final first = preferred.trim();
+  final second = fallback.trim();
+  if (!comicLabelIsGeneric(first)) return first;
+  if (!comicLabelIsGeneric(second)) return second;
+  return first.isNotEmpty ? first : second;
+}
+
+String comicDownloadCaption(ComicSavedBook book) {
+  final pages = book.chapters.fold<int>(
+    0,
+    (count, chapter) => count + chapter.files.length,
+  );
+  final names = [
+    for (final chapter in book.chapters)
+      if (!comicLabelIsGeneric(chapter.title)) chapter.title,
+  ];
+  if (names.isEmpty) return '${book.chapters.length} 话 · $pages 页';
+  final shown = names.take(3).join('、');
+  final more = names.length > 3 ? ' 等 ${book.chapters.length} 话' : '';
+  return '$shown$more · $pages 页';
+}
+
+bool comicSavedNeedsRepair(ComicSavedBook book) {
+  if (book.coverFile.isEmpty || comicLabelIsGeneric(book.title)) return true;
+  return book.chapters.any((chapter) => comicLabelIsGeneric(chapter.title));
+}
+
 String comicDownloadFolder(String id) {
   final safe = id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
   final stem = safe.isEmpty
@@ -195,6 +239,40 @@ class ComicLibrary {
     return book;
   }
 
+  Future<void> updateDetails({
+    required String source,
+    required String albumId,
+    required String title,
+    required String author,
+    required String coverFile,
+    required Map<String, String> chapterTitles,
+  }) async {
+    final current = await find(source, albumId);
+    if (current == null) return;
+    final book = ComicSavedBook(
+      source: current.source,
+      id: current.id,
+      title: comicPreferredLabel(title, current.title),
+      author: author.isNotEmpty ? author : current.author,
+      coverFile: coverFile.isNotEmpty ? coverFile : current.coverFile,
+      directory: current.directory,
+      chapters: [
+        for (final chapter in current.chapters)
+          ComicSavedChapter(
+            id: chapter.id,
+            title: comicPreferredLabel(
+              chapterTitles[chapter.id] ?? '',
+              chapter.title,
+            ),
+            sort: chapter.sort,
+            files: chapter.files,
+          ),
+      ],
+      at: current.at,
+    );
+    await _write(book);
+  }
+
   Future<ComicSavedBook?> _read(Directory folder) async {
     final file = File(path.join(folder.path, 'book.json'));
     if (!await file.exists()) return null;
@@ -287,13 +365,14 @@ Future<ComicDownloadResult> downloadComic({
   void Function(ComicDownloadTick tick)? onTick,
 }) async {
   final library = ComicLibrary(client.store.downloads);
-  final links = book.chapters.isEmpty
-      ? [ComicChapterLink(id: book.id, title: book.title, sort: 1)]
-      : book.chapters;
+  final described = await _describedBook(client, book);
+  final links = described.chapters.isEmpty
+      ? [ComicChapterLink(id: described.id, title: described.title, sort: 1)]
+      : described.chapters;
   var saved = 0;
   var failed = 0;
   final stopped = cancel ?? ComicDownloadCancel();
-  final coverFile = await _cover(client, library, book, stopped);
+  final coverFile = await _cover(client, library, described, stopped);
 
   for (var index = 0; index < links.length; index++) {
     if (stopped.requested) break;
@@ -311,13 +390,13 @@ Future<ComicDownloadResult> downloadComic({
     );
     ComicChapter chapter;
     try {
-      chapter = await client.chapter(link.id, albumId: book.id);
+      chapter = await client.chapter(link.id, albumId: described.id);
     } catch (_) {
       failed += 1;
       continue;
     }
     if (stopped.requested) break;
-    final folder = library.folderOf(client.source, book.id);
+    final folder = library.folderOf(client.source, described.id);
     final chapterDir = Directory(
       path.join(folder.path, comicDownloadFolder(link.id)),
     );
@@ -339,7 +418,7 @@ Future<ComicDownloadResult> downloadComic({
           final bytes = await client.loadImage(
             chapter.pages[page],
             scrambleId: chapter.scrambleId,
-            albumId: int.tryParse(book.id) ?? 0,
+            albumId: int.tryParse(described.id) ?? 0,
           );
           if (stopped.requested) return;
           final part = File('${target.path}.part');
@@ -372,11 +451,11 @@ Future<ComicDownloadResult> downloadComic({
     if (ready.isEmpty) continue;
     await library.merge(
       source: client.source,
-      albumId: book.id,
-      title: book.title,
-      author: book.author,
+      albumId: described.id,
+      title: described.title,
+      author: described.author,
       coverFile: coverFile,
-      replaceTitle: links.length > 1,
+      replaceTitle: !comicLabelIsGeneric(described.title),
       chapter: ComicSavedChapter(
         id: link.id,
         title: title,
@@ -391,6 +470,76 @@ Future<ComicDownloadResult> downloadComic({
     failed: failed,
     cancelled: stopped.requested,
   );
+}
+
+Future<ComicBook> _describedBook(JmClient client, ComicBook book) async {
+  try {
+    final album = await client.album(book.id);
+    final names = {
+      for (final chapter in album.chapters) chapter.id: chapter.title,
+    };
+    final links = book.chapters.isEmpty ? album.chapters : book.chapters;
+    return ComicBook(
+      id: book.id,
+      title: comicPreferredLabel(album.title, book.title),
+      author: album.author.isNotEmpty ? album.author : book.author,
+      tags: album.tags.isNotEmpty ? album.tags : book.tags,
+      cover: album.cover.isNotEmpty ? album.cover : book.cover,
+      chapters: [
+        for (final link in links)
+          ComicChapterLink(
+            id: link.id,
+            title: comicPreferredLabel(names[link.id] ?? '', link.title),
+            sort: link.sort,
+          ),
+      ],
+    );
+  } catch (_) {
+    return book;
+  }
+}
+
+/// Fill in a saved book's cover, title, and chapter names from the site.
+Future<bool> repairComicDownload({
+  required JmClient client,
+  required ComicSavedBook saved,
+}) async {
+  if (!comicSavedNeedsRepair(saved)) return false;
+  final ComicBook album;
+  try {
+    album = await client.album(saved.id);
+  } catch (_) {
+    return false;
+  }
+  final library = ComicLibrary(client.store.downloads);
+  var cover = saved.coverFile;
+  if (cover.isEmpty && album.cover.isNotEmpty) {
+    cover = await _cover(client, library, album, ComicDownloadCancel());
+  }
+  final title = comicPreferredLabel(album.title, saved.title);
+  final names = {
+    for (final chapter in album.chapters) chapter.id: chapter.title,
+  };
+  final chapterTitles = {
+    for (final chapter in saved.chapters)
+      chapter.id: comicPreferredLabel(names[chapter.id] ?? '', chapter.title),
+  };
+  final changed =
+      title != saved.title ||
+      (cover.isNotEmpty && cover != saved.coverFile) ||
+      saved.chapters.any(
+        (chapter) => chapterTitles[chapter.id] != chapter.title,
+      );
+  if (!changed) return false;
+  await library.updateDetails(
+    source: saved.source,
+    albumId: saved.id,
+    title: title,
+    author: album.author,
+    coverFile: cover,
+    chapterTitles: chapterTitles,
+  );
+  return true;
 }
 
 Future<String> _cover(

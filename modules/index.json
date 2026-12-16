@@ -94,7 +94,7 @@
     {
       "id": "drmh",
       "name": "大人漫画",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "description": "漫画站源，安装后在漫画页切换。",
       "api": 1,
       "adult": true,
@@ -102,8 +102,8 @@
       "tag": "v1.1.0",
       "dir": "modules/drmh",
       "sha256": {
-        "manifest.json": "cf040138f9dd7ab4d41d4499f77036fe31d3227896312043913884416954e098",
-        "main.js": "ed6168a5c8219c10d1c4ee8ec171a1dad2e88ec6e56dd7b6b6168c81f86cfa34"
+        "manifest.json": "95dbdd2350ebc29b6996ee5234944418d9aeb1d8b0bb5c29fd56bc85e828a376",
+        "main.js": "58cf587e060b325ddca7e0b05fcbd776ac4ebfb4d04013429b216d9ad3a9645a"
       }
     },
     {

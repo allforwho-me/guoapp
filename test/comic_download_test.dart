@@ -70,6 +70,45 @@ void main() {
     },
   );
 
+  test('a button label is replaced by the book and chapter names', () async {
+    expect(comicLabelIsGeneric('阅读'), isTrue);
+    expect(comicPreferredLabel('阅读', '书名'), '书名');
+    expect(comicPreferredLabel('书名', '阅读'), '书名');
+    final root = await Directory.systemTemp.createTemp('comic-download-title');
+    addTearDown(() => root.delete(recursive: true));
+    final library = ComicLibrary(root);
+    final folder = library.folderOf('drmh', '1');
+    final page = File('${folder.path}/ch/0001.img');
+    await page.parent.create(recursive: true);
+    await page.writeAsBytes(List<int>.filled(64, 4));
+    await library.merge(
+      source: 'drmh',
+      albumId: '1',
+      title: '阅读',
+      author: '',
+      coverFile: '',
+      replaceTitle: true,
+      chapter: ComicSavedChapter(
+        id: 'chapter',
+        title: '继续读',
+        sort: 1,
+        files: [page.path],
+      ),
+    );
+    await library.updateDetails(
+      source: 'drmh',
+      albumId: '1',
+      title: '书名',
+      author: '',
+      coverFile: '',
+      chapterTitles: {'chapter': '第01话'},
+    );
+    final saved = await library.find('drmh', '1');
+    expect(saved!.title, '书名');
+    expect(saved.chapters.single.title, '第01话');
+    expect(comicDownloadCaption(saved), '第01话 · 1 页');
+  });
+
   test('downloaded books from every source are listed together', () async {
     final root = await Directory.systemTemp.createTemp('comic-download-all');
     addTearDown(() => root.delete(recursive: true));

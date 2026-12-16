@@ -61,14 +61,14 @@ function comicSearch(page, query, order) {
 function comicAlbum(id) {
   const key = String(id || "");
   const root = parse(get("/comics-reading/" + encodeURIComponent(key) + ".html"));
-  const title = textOf(first(root, function (node) { return node.tag === "h1"; }));
+  const title = albumTitle(root);
   const tags = [];
   walk(root, function (node) {
     if (node.tag !== "a") return;
     const href = attr(node, "href") || "";
     if (href.indexOf("/comics-catalog/") >= 0 || href.indexOf("/comics-searching/") >= 0) {
       const t = textOf(node);
-      if (t && tags.indexOf(t) < 0) tags.push(t);
+      if (t && !chromeLabel(t) && tags.indexOf(t) < 0) tags.push(t);
     }
   });
   const chapters = [];
@@ -78,24 +78,23 @@ function comicAlbum(id) {
     const href = attr(node, "href") || "";
     const matched = /\/comics-reading\/\d+\/([A-Za-z0-9]+)\.html/.exec(href);
     if (!matched || seen[matched[1]]) return;
+    const name = chapterName(node);
+    if (!name) return;
     seen[matched[1]] = true;
     chapters.push({
       id: matched[1],
-      title: textOf(node) || ("第" + chapters.length + "话"),
+      title: name,
       sort: chapters.length + 1
     });
   });
   if (!chapters.length) chapters.push({ id: key, title: title || "整本", sort: 1 });
-  const image = first(root, function (node) {
-    return node.tag === "img" && (attr(node, "data-original") || attr(node, "src"));
-  });
   return envelope({
     book: {
       id: key,
       title: title,
       author: authorOf(root),
       tags: tags,
-      cover: image ? absolute(attr(image, "data-original") || attr(image, "src")) : "",
+      cover: albumCover(root),
       chapters: chapters
     }
   });
@@ -272,6 +271,39 @@ function coverOf(node) {
   const image = first(node, function (item) { return item.tag === "img"; });
   const fromImage = image ? (attr(image, "data-original") || attr(image, "data-src") || attr(image, "src")) : "";
   return usable(fromImage) || usable(attr(node, "data-original") || attr(node, "data-src"));
+}
+
+function chromeLabel(text) {
+  const value = String(text || "").replace(/\s+/g, " ").trim();
+  return value === "阅读" || value === "继续读" || value === "收藏" || value === "分享" || value === "复制链接" || value === "漫画信息";
+}
+
+function albumTitle(root) {
+  const named = first(root, function (node) { return hasClass(node, "hl-dc-title"); });
+  const text = textOf(named);
+  if (text && !chromeLabel(text)) return text;
+  const heading = first(root, function (node) { return node.tag === "h1"; });
+  const fallback = textOf(heading);
+  return fallback && !chromeLabel(fallback) ? fallback : "";
+}
+
+function albumCover(root) {
+  const thumb = first(root, function (node) {
+    return hasClass(node, "hl-item-thumb") && attr(node, "data-original");
+  });
+  if (thumb) return absolute(attr(thumb, "data-original"));
+  const image = first(root, function (node) {
+    return node.tag === "img" && (attr(node, "data-original") || attr(node, "src"));
+  });
+  return image ? absolute(attr(image, "data-original") || attr(image, "src")) : "";
+}
+
+function chapterName(node) {
+  const text = textOf(node);
+  if (text && !chromeLabel(text)) return text;
+  const titled = attr(node, "title");
+  if (!titled || chromeLabel(titled) || titled.indexOf("《") >= 0) return "";
+  return titled;
 }
 
 function isTitle(text) {

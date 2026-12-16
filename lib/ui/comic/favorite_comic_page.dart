@@ -41,6 +41,7 @@ class _FavoriteComicPageState extends State<FavoriteComicPage> {
   var _shelf = 'favorite';
   var _downloads = <ComicSavedBook>[];
   var _downloadsReady = false;
+  var _repairing = false;
   JmClient? _fallback;
 
   @override
@@ -87,13 +88,35 @@ class _FavoriteComicPageState extends State<FavoriteComicPage> {
     if (store == null) return;
     final rows = await ComicLibrary(store.downloads).listAll();
     if (!mounted || _shelf != 'download') return;
+    final shown = [
+      for (final book in rows)
+        if (!comicBlocked([book.title, book.author])) book,
+    ];
     setState(() {
       _downloadsReady = true;
-      _downloads = [
-        for (final book in rows)
-          if (!comicBlocked([book.title, book.author])) book,
-      ];
+      _downloads = shown;
     });
+    if (!_repairing) unawaited(_repair(shown));
+  }
+
+  Future<void> _repair(List<ComicSavedBook> rows) async {
+    if (_repairing) return;
+    _repairing = true;
+    var changed = false;
+    try {
+      final comic = ComicContext.of(context);
+      for (final book in rows) {
+        if (!comicSavedNeedsRepair(book)) continue;
+        final client = _readerClient(comic, book.source);
+        if (client == null) continue;
+        if (await repairComicDownload(client: client, saved: book)) {
+          changed = true;
+        }
+      }
+    } finally {
+      _repairing = false;
+    }
+    if (changed && mounted && _shelf == 'download') await _loadDownloads();
   }
 
   Future<void> _openSaved(ComicSavedBook saved) async {
@@ -328,14 +351,9 @@ class _FavoriteComicPageState extends State<FavoriteComicPage> {
                   itemCount: entry.value.length,
                   itemBuilder: (context, index) {
                     final book = entry.value[index];
-                    final pages = book.chapters.fold<int>(
-                      0,
-                      (count, chapter) => count + chapter.files.length,
-                    );
                     return _DownloadCard(
                       book: book,
                       client: client,
-                      pages: pages,
                       onOpen: () => unawaited(_openSaved(book)),
                     );
                   },
@@ -587,13 +605,11 @@ class _DownloadCard extends StatelessWidget {
   const _DownloadCard({
     required this.book,
     required this.client,
-    required this.pages,
     required this.onOpen,
   });
 
   final ComicSavedBook book;
   final JmClient client;
-  final int pages;
   final VoidCallback onOpen;
 
   @override
@@ -615,7 +631,11 @@ class _DownloadCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 child: ColoredBox(
                   color: theme.colorScheme.surfaceContainerHighest,
-                  child: ComicCover(client: client, url: cover),
+                  child: ComicCover(
+                    key: ValueKey(cover),
+                    client: client,
+                    url: cover,
+                  ),
                 ),
               ),
             ),
@@ -628,7 +648,7 @@ class _DownloadCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
           Text(
-            '${book.chapters.length} 话 · $pages 页',
+            comicDownloadCaption(book),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
