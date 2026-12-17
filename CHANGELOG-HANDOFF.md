@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-18 03:36（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/comic_download.dart、lib/comic/comic_controller.dart、lib/ui/comic/comic_download_dialog.dart、lib/ui/comic/comic_download_banner.dart、test/comic_download_background_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 E5F0B1461D4EAB8D13C3F29710B9661FAB4E74327F7C6EA8D629A46E7182245A。updater\tag-filter\build 原先没有，已按当前引擎哈希 30494FB08F9F101A8FBE42568110AAA160EFBD7341F3CFE877DC14214BE3A233 补回 engine.sha256。
+- 改了什么: 下载每保存一页只刷新下载任务自己。对话框和顶部进度条仍跟着页数走。漫画列表、阅读页和其它听漫画控制器的界面不再因为每一页保存而整页重建。开始、收到后台、取消、结束仍会通知一次漫画控制器。
+- 为什么: 用户要求优化整体代码和架构。整套界面、Go 核心和各站脚本不适合重写，已上线的下载、阅读和分类会一起被换掉。真正多余的结构是：下载进度挂在整个漫画控制器上，每存一页就把所有漫画界面刷一遍。
+- 怎么验证: `flutter test test/comic_download_background_test.dart test/comic_download_test.dart test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。新测试确认保存一页时漫画控制器只在开始和结束各通知一次，后台下载仍能跑完并提示已保存 4 页。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有重写整套架构，也没有把打开漫画、翻页、换站源的等待时间变短，那些时间主要花在网站和图片传输上。没有在窗口里再下一本看进度条。没有推送到 GitHub。正在运行的小果影视要关掉再打开。
+
 ### 2026-12-16 20:30（北京时间）
 
 - 修改方: Cursor

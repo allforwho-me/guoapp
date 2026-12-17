@@ -31,6 +31,49 @@ class _MemoryStore extends ComicStore {
 }
 
 void main() {
+  test('saving a page does not rebuild the comic screens', () async {
+    final gate = Completer<void>();
+    var notices = 0;
+    final comic = ComicController(
+      openStore: () async => _MemoryStore(),
+      downloadRunner: ({required client, required book, cancel, onTick}) async {
+        onTick?.call(
+          const ComicDownloadTick(
+            chapterTitle: '整本',
+            chapterIndex: 1,
+            chapterCount: 1,
+            pageDone: 2,
+            pageCount: 4,
+          ),
+        );
+        await gate.future;
+        return const ComicDownloadResult(pages: 4, failed: 0, cancelled: false);
+      },
+    );
+    final client = JmClient(
+      store: _MemoryStore(),
+      repository: FakeRepository(),
+      source: 'wnacg',
+    );
+    addTearDown(comic.dispose);
+    addTearDown(() {
+      try {
+        client.close();
+      } catch (_) {}
+    });
+    comic.addListener(() => notices++);
+    comic.startDownload(
+      client,
+      const ComicBook(id: '1', title: '示例', author: '', tags: [], cover: ''),
+    );
+    expect(notices, 1);
+    expect(comic.download?.tick?.pageDone, 2);
+    gate.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(notices, 2);
+    expect(comic.download?.result?.pages, 4);
+  });
+
   testWidgets('后台 keeps the comic download running', (tester) async {
     final gate = Completer<void>();
     final comic = ComicController(
@@ -85,11 +128,8 @@ void main() {
             children: [
               Builder(
                 builder: (context) => TextButton(
-                  onPressed: () => showComicDownload(
-                    context,
-                    client: client,
-                    book: book,
-                  ),
+                  onPressed: () =>
+                      showComicDownload(context, client: client, book: book),
                   child: const Text('下载'),
                 ),
               ),

@@ -142,6 +142,7 @@ class ComicController extends ChangeNotifier {
     final task = _download;
     if (task == null || !task.background) return;
     task.background = false;
+    task.publish();
     _notify();
   }
 
@@ -150,6 +151,7 @@ class ComicController extends ChangeNotifier {
     final task = _download;
     if (task == null) return;
     task.background = true;
+    task.publish();
     _notify();
   }
 
@@ -157,6 +159,7 @@ class ComicController extends ChangeNotifier {
     final task = _download;
     if (task == null || !task.running || task.cancel.requested) return;
     task.cancel.requested = true;
+    task.publish();
     _notify();
   }
 
@@ -439,7 +442,7 @@ class ComicController extends ChangeNotifier {
           if (_disposed || !identical(_download, task)) return;
           task.tick = tick;
           try {
-            _notify();
+            task.publish();
           } catch (_) {}
         },
       );
@@ -451,6 +454,7 @@ class ComicController extends ChangeNotifier {
       return;
     }
     task.result = result;
+    task.publish();
     _notify();
   }
 

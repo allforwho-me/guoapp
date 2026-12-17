@@ -55,6 +55,17 @@ class _ComicDownloadDialog extends StatelessWidget {
     if (shown == null) {
       return const AlertDialog(title: Text('正在下载'));
     }
+    return ListenableBuilder(
+      listenable: shown,
+      builder: (context, _) => _dialog(context, comic, shown),
+    );
+  }
+
+  Widget _dialog(
+    BuildContext context,
+    ComicController comic,
+    ComicDownloadTask shown,
+  ) {
     final result = shown.result;
     if (result != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

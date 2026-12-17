@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
 import 'blocklist.dart';
@@ -104,7 +105,11 @@ String comicDownloadMessage(ComicDownloadResult result) {
 }
 
 /// One comic download that can keep running after its dialog is closed.
-class ComicDownloadTask {
+///
+/// Page progress notifies only this task. The shared comic controller is
+/// told when a download starts, is hidden, is cancelled, or finishes, so the
+/// rest of the comic screens are not rebuilt for every saved page.
+class ComicDownloadTask extends ChangeNotifier {
   ComicDownloadTask({required this.client, required this.book});
 
   final JmClient client;
@@ -120,6 +125,10 @@ class ComicDownloadTask {
   var announced = false;
 
   bool get running => result == null;
+
+  void publish() {
+    notifyListeners();
+  }
 }
 
 class ComicSavedChapter {

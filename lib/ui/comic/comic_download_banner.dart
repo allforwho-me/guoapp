@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../comic/comic_controller.dart';
 import '../../comic/comic_download.dart';
 import 'comic_context.dart';
 import 'comic_download_dialog.dart';
@@ -17,93 +18,96 @@ class ComicDownloadBanner extends StatelessWidget {
       builder: (context, _) {
         final task = comic.download;
         if (task == null || !task.background) return const SizedBox.shrink();
-        final result = task.result;
-        if (result != null) {
-          if (!task.announced) {
-            task.announced = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!context.mounted) return;
-              final messenger = ScaffoldMessenger.maybeOf(context);
-              messenger?.clearSnackBars();
-              messenger?.showSnackBar(
-                SnackBar(content: Text(comicDownloadMessage(result))),
-              );
-              comic.dismissDownload();
-            });
-          }
-          return const SizedBox.shrink();
-        }
-        final tick = task.tick;
-        final waiting = tick == null || tick.pageCount == 0;
-        final title = task.book.title.trim().isEmpty
-            ? '正在下载'
-            : task.book.title.trim();
-        final detail = waiting
-            ? '正在准备'
-            : '${tick.chapterIndex}/${tick.chapterCount} 话 · ${tick.pageDone}/${tick.pageCount}';
-        final top = MediaQuery.paddingOf(context).top + 8;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(16, top, 16, 0),
-          child: Material(
-            elevation: 6,
-            borderRadius: BorderRadius.circular(12),
-            color: Theme.of(context).colorScheme.inverseSurface,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => showComicDownload(
-                context,
-                client: task.client,
-                book: task.book,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onInverseSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          LinearProgressIndicator(
-                            value: waiting
-                                ? null
-                                : tick.pageDone / tick.pageCount,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            detail,
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onInverseSurface
-                                  .withValues(alpha: 0.8),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: comic.cancelDownload,
-                      child: const Text('取消'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        return ListenableBuilder(
+          listenable: task,
+          builder: (context, _) => _bar(context, comic, task),
         );
       },
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    ComicController comic,
+    ComicDownloadTask task,
+  ) {
+    final result = task.result;
+    if (result != null) {
+      if (!task.announced) {
+        task.announced = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          messenger?.clearSnackBars();
+          messenger?.showSnackBar(
+            SnackBar(content: Text(comicDownloadMessage(result))),
+          );
+          comic.dismissDownload();
+        });
+      }
+      return const SizedBox.shrink();
+    }
+    final tick = task.tick;
+    final waiting = tick == null || tick.pageCount == 0;
+    final title = task.book.title.trim().isEmpty
+        ? '正在下载'
+        : task.book.title.trim();
+    final detail = waiting
+        ? '正在准备'
+        : '${tick.chapterIndex}/${tick.chapterCount} 话 · ${tick.pageDone}/${tick.pageCount}';
+    final top = MediaQuery.paddingOf(context).top + 8;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, top, 16, 0),
+      child: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(12),
+        color: Theme.of(context).colorScheme.inverseSurface,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () =>
+              showComicDownload(context, client: task.client, book: task.book),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onInverseSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: waiting ? null : tick.pageDone / tick.pageCount,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        detail,
+                        style: TextStyle(
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onInverseSurface.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: comic.cancelDownload,
+                  child: const Text('取消'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
