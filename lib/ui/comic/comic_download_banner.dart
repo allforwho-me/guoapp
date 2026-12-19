@@ -5,9 +5,11 @@ import '../../comic/comic_download.dart';
 import 'comic_context.dart';
 import 'comic_download_dialog.dart';
 
-/// Progress for a comic download that was sent to the background.
+/// Compact progress chip for a comic download sent to the background.
 class ComicDownloadBanner extends StatelessWidget {
   const ComicDownloadBanner({super.key});
+
+  static const chipKey = Key('comic-download-banner');
 
   @override
   Widget build(BuildContext context) {
@@ -20,13 +22,13 @@ class ComicDownloadBanner extends StatelessWidget {
         if (task == null || !task.background) return const SizedBox.shrink();
         return ListenableBuilder(
           listenable: task,
-          builder: (context, _) => _bar(context, comic, task),
+          builder: (context, _) => _chip(context, comic, task),
         );
       },
     );
   }
 
-  Widget _bar(
+  Widget _chip(
     BuildContext context,
     ComicController comic,
     ComicDownloadTask task,
@@ -52,58 +54,85 @@ class ComicDownloadBanner extends StatelessWidget {
     final title = task.book.title.trim().isEmpty
         ? '正在下载'
         : task.book.title.trim();
-    final detail = waiting
-        ? '正在准备'
-        : '${tick.chapterIndex}/${tick.chapterCount} 话 · ${tick.pageDone}/${tick.pageCount}';
-    final top = MediaQuery.paddingOf(context).top + 8;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, top, 16, 0),
-      child: Material(
-        elevation: 6,
-        borderRadius: BorderRadius.circular(12),
-        color: Theme.of(context).colorScheme.inverseSurface,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () =>
-              showComicDownload(context, client: task.client, book: task.book),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onInverseSurface,
-                        ),
+    final detail = waiting ? '正在准备' : '${tick.pageDone}/${tick.pageCount}';
+    final scheme = Theme.of(context).colorScheme;
+    final bottom = MediaQuery.paddingOf(context).bottom + 12;
+    return Align(
+      alignment: Alignment.bottomRight,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(12, 12, 12, bottom),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 228),
+          child: Material(
+            key: chipKey,
+            elevation: 4,
+            borderRadius: BorderRadius.circular(10),
+            color: scheme.inverseSurface,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => showComicDownload(
+                context,
+                client: task.client,
+                book: task.book,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 148,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onInverseSurface,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            minHeight: 3,
+                            value: waiting
+                                ? null
+                                : tick.pageDone / tick.pageCount,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            detail,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: scheme.onInverseSurface.withValues(
+                                alpha: 0.8,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 6),
-                      LinearProgressIndicator(
-                        value: waiting ? null : tick.pageDone / tick.pageCount,
+                    ),
+                    IconButton(
+                      tooltip: '取消',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 32,
+                        height: 32,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        detail,
-                        style: TextStyle(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onInverseSurface.withValues(alpha: 0.8),
-                        ),
+                      onPressed: comic.cancelDownload,
+                      icon: Icon(
+                        Icons.close,
+                        size: 16,
+                        color: scheme.onInverseSurface,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: comic.cancelDownload,
-                  child: const Text('取消'),
-                ),
-              ],
+              ),
             ),
           ),
         ),

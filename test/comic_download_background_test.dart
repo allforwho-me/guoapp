@@ -133,7 +133,7 @@ void main() {
                   child: const Text('下载'),
                 ),
               ),
-              const ComicDownloadBanner(),
+              const Positioned.fill(child: ComicDownloadBanner()),
             ],
           ),
         ),
@@ -152,6 +152,13 @@ void main() {
     expect(comic.download?.background, isTrue);
     expect(comic.download?.cancel.requested, isFalse);
     expect(find.textContaining('1/4'), findsOneWidget);
+    final chip = tester.getRect(find.byKey(ComicDownloadBanner.chipKey));
+    final stack = tester.getRect(find.byType(Stack).first);
+    expect(chip.width, lessThan(240));
+    expect(chip.height, lessThan(72));
+    expect(chip.right, greaterThan(stack.center.dx));
+    expect(chip.bottom, greaterThan(stack.center.dy));
+    expect(chip.top, greaterThan(stack.top + 80));
 
     expect(find.text('已转到后台，下载还在继续'), findsOneWidget);
     gate.complete();

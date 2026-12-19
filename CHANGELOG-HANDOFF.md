@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-19 21:15（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/image_decode.dart、lib/comic/jm_client.dart、lib/ui/comic/comic_download_banner.dart、lib/ui/app.dart、test/comic_blocklist_test.dart、test/comic_download_background_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 FA35323F15BFEDB1FAA1AAF18910040B20F5C8F7597151515E6E27EA2DAE4BDF。旧界面备份为 data\app.so.bak-20261219-211535。
+- 改了什么: 漫画页还原（解码、裁切、再编码）改到后台 isolate，下载和阅读都走这条路。后台下载进度改成右下角小卡片，不再铺在窗口顶部。
+- 为什么: 下载时滚轮翻浏览页、点开一本漫画会卡住。原因是禁漫页还原在界面 isolate 上同步做，三页一起下时界面线程被占住。磁盘写入本身是异步的，进度也是按页通知下载任务，不是按字节刷整页。顶部进度条挡住浏览。
+- 怎么验证: `flutter test test/comic_download_background_test.dart test/comic_download_test.dart test/comic_blocklist_test.dart test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。后台还原结果和原来一致。点后台后进度卡片宽小于 240、高小于 72，并且在窗口右下。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里一边下载一边滚浏览页、点开漫画。没有推送到 GitHub。正在运行的小果影视要完全退出再打开，才会用上新界面。
+
 ### 2026-12-18 03:36（北京时间）
 
 - 修改方: Cursor

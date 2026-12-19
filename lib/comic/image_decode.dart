@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -20,6 +21,12 @@ String comicFileStem(String filename) {
   final base = slash.split('/').last;
   final dot = base.lastIndexOf('.');
   return dot <= 0 ? base : base.substring(0, dot);
+}
+
+/// Decode and restitch a scrambled page off the UI isolate.
+Future<Uint8List> descrambleComicInBackground(Uint8List bytes, int segments) {
+  if (segments <= 1 || _gif(bytes)) return Future<Uint8List>.value(bytes);
+  return Isolate.run(() => descrambleComic(bytes, segments));
 }
 
 Uint8List descrambleComic(Uint8List bytes, int segments) {

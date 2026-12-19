@@ -385,10 +385,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
                               fit: StackFit.expand,
                               children: [
                                 child!,
-                                const Positioned(
-                                  top: 0,
-                                  left: 0,
-                                  right: 0,
+                                const Positioned.fill(
                                   child: ComicDownloadBanner(),
                                 ),
                               ],

@@ -253,7 +253,7 @@ class JmClient {
       await _writeCache(url, bytes);
       return bytes;
     }
-    final image = descrambleComic(
+    final image = await descrambleComicInBackground(
       bytes,
       comicSegmentCount(
         scrambleId: scrambleId,

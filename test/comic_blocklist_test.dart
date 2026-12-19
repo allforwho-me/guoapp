@@ -58,10 +58,43 @@ void main() {
       dstY: 5,
     );
     final restored = img.decodeImage(
-      descrambleComic(Uint8List.fromList(img.encodeJpg(scrambled, quality: 100)), 2),
+      descrambleComic(
+        Uint8List.fromList(img.encodeJpg(scrambled, quality: 100)),
+        2,
+      ),
     );
     expect(restored, isNotNull);
     expect(restored!.getPixel(0, 0).r, lessThan(restored.getPixel(0, 9).r));
+  });
+
+  test('descramble in the background matches the same page', () async {
+    final original = img.Image(width: 4, height: 10);
+    for (var y = 0; y < 10; y++) {
+      img.fillRect(
+        original,
+        x1: 0,
+        y1: y,
+        x2: 3,
+        y2: y,
+        color: img.ColorRgb8(y * 20, 0, 0),
+      );
+    }
+    final scrambled = img.Image(width: 4, height: 10);
+    img.compositeImage(
+      scrambled,
+      img.copyCrop(original, x: 0, y: 5, width: 4, height: 5),
+      dstY: 0,
+    );
+    img.compositeImage(
+      scrambled,
+      img.copyCrop(original, x: 0, y: 0, width: 4, height: 5),
+      dstY: 5,
+    );
+    final bytes = Uint8List.fromList(img.encodeJpg(scrambled, quality: 100));
+    final direct = descrambleComic(bytes, 2);
+    final background = await descrambleComicInBackground(bytes, 2);
+    expect(background, direct);
+    expect(await descrambleComicInBackground(bytes, 1), bytes);
   });
 
   test('favorite round trip keeps the fields used to open it again', () {
