@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-21 01:15（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/comic/comic_page.dart、test/comic_sort_order_test.dart、CHANGELOG-HANDOFF.md
+- 改了什么: 禁漫天堂点最新、人气、喜欢时，如果上一轮列表还在加载，也会按新排序重新搜索第一页。刷新去重改成同时看站源、排序、搜索词和分类，不再只看站源。
+- 为什么: 排序按钮点下去会刷新，但同一站源的刷新如果还没结束，新的搜索会被丢掉。第一页仍用旧顺序，后面翻页才带上新排序，看起来顺序没变。
+- 怎么验证: `flutter test test/comic_sort_order_test.dart test/comic_page_source_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。列表出来后点人气，第一页请求带 mv。第一页还在加载时点人气，随后第一页请求也带 mv，并显示人气结果。
+- 未完成: 提交时小果影视还在运行。没有在窗口里亲手点排序。没有推送到 GitHub。
+
 ### 2026-12-20 21:42（北京时间）
 
 - 修改方: Cursor

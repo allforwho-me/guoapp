@@ -189,12 +189,18 @@ class _ComicPageState extends State<ComicPage> {
     final client = comic.client;
     if (client == null || client.source != comic.sourceId) return;
     final source = comic.sourceId;
-    if (_reloading == source) return;
-    _reloading = source;
     final orders = comic.orders;
     if (orders.isNotEmpty && !orders.any((item) => item.id == _order)) {
       _order = orders.first.id;
     }
+    final order = _order;
+    final query = _query;
+    final group = _browse;
+    // 同一站源再次刷新时，排序、搜索词或分类可能已经变了。
+    // 只按站源去重会丢掉这次新请求，列表仍停在旧顺序。
+    final token = '$source\n$order\n$query\n$group';
+    if (_reloading == token) return;
+    _reloading = token;
     _loadedSource = source;
     final generation = ++_generation;
     _filling = false;
@@ -206,7 +212,7 @@ class _ComicPageState extends State<ComicPage> {
       _books.clear();
     });
     try {
-      if (comicBlocked([_query])) {
+      if (comicBlocked([query])) {
         if (!mounted || generation != _generation) return;
         setState(() {
           _loading = false;
@@ -215,10 +221,10 @@ class _ComicPageState extends State<ComicPage> {
         return;
       }
       final books = await client.search(
-        _query,
+        query,
         1,
-        order: _order,
-        group: _browse,
+        order: order,
+        group: group,
       );
       if (!mounted || generation != _generation || _comic.sourceId != source) {
         return;
@@ -242,7 +248,7 @@ class _ComicPageState extends State<ComicPage> {
         _failed = true;
       });
     } finally {
-      if (_reloading == source) _reloading = '';
+      if (_reloading == token) _reloading = '';
     }
   }
 
@@ -482,7 +488,7 @@ class _ComicPageState extends State<ComicPage> {
                         label: Text(item.name),
                         selected: _order == item.id,
                         onSelected: (_) {
-                          _order = item.id;
+                          setState(() => _order = item.id);
                           unawaited(_reload());
                         },
                       ),
