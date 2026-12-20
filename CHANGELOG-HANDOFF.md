@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-20 19:39（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/follow/follow_page.dart、lib/ui/shell/app_shell.dart、lib/download_collections.dart、test/follow_download_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 A18A0F66D9D1D43C31BEA3C682B76C72D4BDA810A740FDD5D80565E2D7C93BD6。旧界面备份为 data\app.so.bak-20261220-193942。
+- 改了什么: 追剧顶部可以在追剧和已下载之间切换。已下载按站源列出本机已下完的剧，点开后先取本地文件再播放；看到过的那一集如果已经下载，就从那一集接着播。原来的追剧搜索、筛选、编辑和取消追剧都还在。
+- 为什么: 用户要求已下载的视频也像已下载的漫画放进追漫一样，放进追剧里。
+- 怎么验证: `flutter test test/follow_download_test.dart test/download_collections_test.dart test/follow_list_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里追剧仍显示正在追的剧，切到已下载后出现已下载的剧，点开后请求了本地播放地址，没有打开在线详情。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里亲手点开一部已下载的剧看本地播放。没有推送到 GitHub。正在运行的小果影视要完全退出再打开，才会用上新界面。
+
 ### 2026-12-19 21:15（北京时间）
 
 - 修改方: Cursor

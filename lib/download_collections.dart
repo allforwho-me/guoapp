@@ -88,6 +88,27 @@ List<SourceSite> downloadSources(Iterable<DownloadJob> jobs) => [
     if (jobs.any((job) => job.drama.source == site.id)) site,
 ];
 
+int downloadedPlayIndex(DownloadedDrama item, WatchEntry? watch) {
+  if (item.episodes.isEmpty) return 0;
+  if (watch == null) return 0;
+  final index = item.episodes.indexWhere(
+    (job) => job.episode.number == watch.episode,
+  );
+  return index < 0 ? 0 : index;
+}
+
+Future<PlaybackPlan> localDownloadPlan(
+  AppRepository repository,
+  Drama drama,
+  Episode episode,
+) async {
+  final plan = await repository.localPlayback(drama, episode);
+  if (plan == null || !plan.local || plan.url.isEmpty) {
+    throw AppFailure('本地视频不可用，请重新下载。', code: 'local_media');
+  }
+  return plan;
+}
+
 ({Set<int> downloaded, Set<int> downloading}) downloadMarks(
   Iterable<DownloadJob> jobs,
   String drama,

@@ -318,6 +318,7 @@ class AppShellState extends State<AppShell> {
     ),
     AppTab.follow => FollowPage(
       store: widget.store,
+      downloads: _downloads,
       entryFocus: _followEntry,
       onExitUp: _tabFocus[AppTab.follow.index].requestFocus,
     ),

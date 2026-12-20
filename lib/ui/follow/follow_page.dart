@@ -1,12 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../download_collections.dart';
+import '../../download_overview.dart';
 import '../../follow_list.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../../source_modules.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
+import '../downloads/download_actions.dart';
+import '../player/playback_handle.dart';
+import '../player/playback_page.dart';
 import '../settings/settings_rows.dart';
 import '../shell/app_shell.dart';
 import '../widgets/drama_grid.dart';
@@ -31,8 +38,10 @@ class FollowPage extends StatefulWidget {
     required this.store,
     required this.entryFocus,
     required this.onExitUp,
+    this.downloads,
   });
   final LocalStore store;
+  final DownloadOverview? downloads;
   final FocusNode entryFocus;
   final VoidCallback onExitUp;
 
@@ -45,7 +54,11 @@ class _FollowPageState extends State<FollowPage> {
   final _editButton = FocusNode();
   final _entered = <Object>{};
   var _source = '';
+  var _shelf = 'follow';
+  var _playing = false;
   Set<String>? _selection;
+
+  bool get _downloadShelf => _shelf == 'download' && widget.downloads != null;
 
   @override
   void dispose() {
@@ -92,6 +105,55 @@ class _FollowPageState extends State<FollowPage> {
     );
   }
 
+  void _selectShelf(String shelf) {
+    setState(() {
+      _shelf = shelf;
+      _selection = null;
+    });
+    if (shelf == 'download') unawaited(widget.downloads?.refresh());
+  }
+
+  Future<void> _playDownloaded(DownloadedDrama item) async {
+    if (_playing || item.episodes.isEmpty) return;
+    _playing = true;
+    try {
+      final watch = widget.store.watched(item.drama.id);
+      final index = downloadedPlayIndex(item, watch);
+      final episode = item.episodes[index].episode;
+      await localDownloadPlan(
+        AppScope.of(context).repository,
+        item.drama,
+        episode,
+      );
+      if (!mounted) return;
+      final position = watch?.episode == episode.number && !watch!.finished
+          ? watch.position
+          : 0.0;
+      final handle = PlaybackHandle(
+        repository: AppScope.of(context).repository,
+        store: widget.store,
+        detail: DramaDetail(item.drama, [
+          for (final job in item.episodes) job.episode,
+        ]),
+        index: index,
+        position: position,
+        preopen: widget.store.playbackPreferences.preopens(
+          television: AppScope.of(context).television,
+        ),
+      );
+      handle.session.start(index, position: position);
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PlaybackPage(store: widget.store, handle: handle),
+        ),
+      );
+    } catch (error) {
+      if (mounted) showMessage(context, '$error');
+    } finally {
+      _playing = false;
+    }
+  }
+
   Future<void> _unfollow(Set<String> ids) async {
     if (ids.isEmpty) return;
     final colors = Theme.of(context).colorScheme;
@@ -132,7 +194,11 @@ class _FollowPageState extends State<FollowPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.store, _query]),
+    listenable: Listenable.merge([
+      widget.store,
+      _query,
+      if (widget.downloads != null) widget.downloads!,
+    ]),
     builder: (context, _) {
       final follows = widget.store.favorites;
       final sources = followedSources(follows);
@@ -261,8 +327,33 @@ class _FollowPageState extends State<FollowPage> {
     ),
   );
 
+  Widget? _shelfChips({required double inset}) {
+    if (widget.downloads == null) return null;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, 0, inset, 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          children: [
+            for (final item in const [('追剧', 'follow'), ('已下载', 'download')])
+              FocusRing(
+                radius: 8,
+                child: ChoiceChip(
+                  key: ValueKey('follow-shelf-${item.$2}'),
+                  label: Text(item.$1),
+                  selected: _shelf == item.$2,
+                  onSelected: (_) => _selectShelf(item.$2),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget? _sources(_View view, {required double inset, bool scroll = false}) {
-    if (view.sources.length < 2) return null;
+    if (_downloadShelf || view.sources.length < 2) return null;
     final chips = [
       _sourceChip('', '全部', view),
       for (final site in view.sources) _sourceChip(site.id, site.name, view),
@@ -295,7 +386,9 @@ class _FollowPageState extends State<FollowPage> {
                   ? PageHeader(
                       key: const ValueKey(false),
                       title: '追剧',
-                      actions: [_editButtonFor(view, icon: false)],
+                      actions: [
+                        if (!_downloadShelf) _editButtonFor(view, icon: false),
+                      ],
                     )
                   : PageHeader(
                       key: const ValueKey(true),
@@ -306,10 +399,12 @@ class _FollowPageState extends State<FollowPage> {
                       ],
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: _search(),
-            ),
+            ?_shelfChips(inset: 16),
+            if (!_downloadShelf)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: _search(),
+              ),
             ?_sources(view, inset: 16, scroll: true),
           ],
         ),
@@ -345,14 +440,15 @@ class _FollowPageState extends State<FollowPage> {
                             spacing: 8,
                             children: [
                               Expanded(child: _title('追剧', 28)),
-                              SizedBox(
-                                width: (constraints.maxWidth - 400).clamp(
-                                  160.0,
-                                  280.0,
+                              if (!_downloadShelf)
+                                SizedBox(
+                                  width: (constraints.maxWidth - 400).clamp(
+                                    160.0,
+                                    280.0,
+                                  ),
+                                  child: _search(),
                                 ),
-                                child: _search(),
-                              ),
-                              _editButtonFor(view),
+                              if (!_downloadShelf) _editButtonFor(view),
                             ],
                           ),
                         )
@@ -378,6 +474,7 @@ class _FollowPageState extends State<FollowPage> {
               ),
             ),
           ),
+          ?_shelfChips(inset: 24),
           ?_sources(view, inset: 24),
         ],
       ),
@@ -407,7 +504,8 @@ class _FollowPageState extends State<FollowPage> {
           inset: televisionInset,
           top: 14,
           header: [
-            if (view.follows.isNotEmpty || view.selection != null)
+            if (!_downloadShelf &&
+                (view.follows.isNotEmpty || view.selection != null))
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   televisionInset,
@@ -447,6 +545,7 @@ class _FollowPageState extends State<FollowPage> {
                   ),
                 ),
               ),
+            ?_shelfChips(inset: televisionInset),
             ?_sources(view, inset: televisionInset),
           ],
         ),
@@ -480,6 +579,18 @@ class _FollowPageState extends State<FollowPage> {
       final width = constraints.maxWidth - inset * 2;
       final (columns, gap, runGap) = _grid(context, width);
       final tile = (width - gap * (columns - 1)) / columns;
+      if (_downloadShelf) {
+        return _downloadContent(
+          context,
+          inset: inset,
+          top: top,
+          header: header,
+          columns: columns,
+          gap: gap,
+          runGap: runGap,
+          tile: tile,
+        );
+      }
       final updated = [
         for (final drama in view.shown)
           if (widget.store.following(drama.id)?.hasUpdates ?? false) drama,
@@ -603,6 +714,102 @@ class _FollowPageState extends State<FollowPage> {
       );
     },
   );
+
+  Widget _downloadContent(
+    BuildContext context, {
+    required double inset,
+    required double top,
+    required List<Widget> header,
+    required int columns,
+    required double gap,
+    required double runGap,
+    required double tile,
+  }) {
+    final downloads = widget.downloads!;
+    final items = downloadedDramas(downloads.jobs);
+    final groups = <String, List<DownloadedDrama>>{};
+    for (final item in items) {
+      groups.putIfAbsent(item.drama.source, () => []).add(item);
+    }
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.only(top: top),
+          sliver: SliverList.list(children: header),
+        ),
+        if (items.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: StatusView(
+              icon: Icons.download_rounded,
+              title: '还没有下载',
+              message: '在剧集详情里下载后，可以在这里打开本地视频。',
+            ),
+          )
+        else ...[
+          for (final entry in groups.entries) ...[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(inset + 4, 12, inset, 10),
+              sliver: SliverToBoxAdapter(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    SourceSite.byId(entry.key).name,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(inset, 0, inset, 0),
+              sliver: SliverGrid.builder(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: gap,
+                  mainAxisSpacing: runGap,
+                  mainAxisExtent: ProgressPoster.extentFor(context, tile),
+                ),
+                itemCount: entry.value.length,
+                itemBuilder: (context, index) {
+                  final item = entry.value[index];
+                  return Focus(
+                    key: ValueKey(item.drama.id),
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: (_, event) =>
+                        wrapGridRow(index, columns, entry.value.length, event),
+                    child: EnterOnce(
+                      id: item.drama.id,
+                      played: _entered,
+                      index: index,
+                      child: ProgressPoster(
+                        drama: item.drama,
+                        width: tile,
+                        progress: null,
+                        caption:
+                            '${item.episodes.length} 集 · ${formatBytes(item.bytes)}',
+                        tag: SourceSite.byId(item.drama.source).name,
+                        badge: item.pending > 0 ? '${item.pending} 集下载中' : null,
+                        onTap: () => unawaited(_playDownloaded(item)),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+          SliverPadding(
+            padding: EdgeInsets.only(
+              bottom: AppScope.of(context).television ? 27 : 32,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   Widget _poster(
     BuildContext context,
