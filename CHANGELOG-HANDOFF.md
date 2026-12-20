@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-21 03:14（北京时间）
+
+- 修改方: Cursor
+- 文件: 新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 90C375CAD0FFF0A0298324DEB65437C1B0715E22E53162922A6AFBCEE7DDE3EC。旧界面备份为 data\app.so.bak-20261221-031226。
+- 改了什么: 把搜索框右侧收藏标签的界面装进正在使用的小果影视。源码没有再改。
+- 为什么: 编译时两份 app.so 没有被锁住，按约定可以替换。
+- 怎么验证: `flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 没有在窗口里亲手点标签按钮。没有推送到 GitHub。若小果影视当时已经打开，要完全退出再打开才会用上新界面。
+
 ### 2026-12-21 03:09（北京时间）
 
 - 修改方: Cursor
@@ -17,7 +26,7 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 - 改了什么: 漫画搜索框、视频搜索框和搜索页的搜索框右侧加了收藏标签按钮。点开后可以添加自定义标签，点标签会填进搜索框。漫画标签存在 userdata 的 comic\tags.json，视频标签存在当前用户设置里，重启后还在。点搜索框仍按原来的顺序列出搜索记录。长按或右键可以去掉一条收藏标签。
 - 为什么: 用户要求增加可自定义的标签收藏，放在搜索框右侧，点开后点标签自动填入搜索框，并且重启后还在。
 - 怎么验证: `flutter test test/saved_search_tags_test.dart test/search_history_test.dart test/comic_page_source_test.dart test/comic_sort_order_test.dart test/comic_source_button_test.dart test/comic_download_background_test.dart test/local_store_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里漫画加上「校园」后点它，搜索框变成校园，再点搜索框仍列出甲。视频搜索框点「古装」后填进古装，再点搜索框仍列出丙。搜索页点「悬疑」后填进悬疑。关掉再打开仓库后标签还在。
-- 未完成: 还没编译并替换正在使用的 app.so。没有在窗口里亲手点标签按钮。没有推送到 GitHub。
+- 未完成: 提交时还没换上新界面。新界面已在 03:14 那条记录里换上。没有在窗口里亲手点标签按钮。没有推送到 GitHub。
 
 ### 2026-12-21 01:44（北京时间）
 
