@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-20 21:39（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/jm_client.dart、test/comic_image_reconnect_test.dart、CHANGELOG-HANDOFF.md
+- 改了什么: 漫画封面或页图加载失败时，先把站源、漫画编号和错误写进 userdata\logs\app.log，再重建这一份 JmClient 的 HTTP 连接并重试一次。下载仍用同一个 JmClient，重建时不强制掐掉还在进行的请求。
+- 为什么: 用户确认：图片加载失败后自动重建连接，并且在刷新之前先把失败原因写进日志。
+- 怎么验证: `flutter test test/comic_image_reconnect_test.dart test/comic_download_test.dart test/comic_download_background_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。第一次请求返回 HTTP 500 后，日志里有 jmcomic、1499678 和错误，重试拿到图片；连接被关掉后也会重建并重试。下载相关测试仍通过。
+- 未完成: 小果影视还在运行，没有编译替换 app.so。要完全退出后再装新界面。没有在窗口里再打开一本刚才失败的漫画。没有推送到 GitHub。
+
 ### 2026-12-20 19:39（北京时间）
 
 - 修改方: Cursor

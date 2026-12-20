@@ -3,8 +3,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core_bridge.dart';
+import '../diary_service.dart';
 import '../resource_settings.dart';
 import 'blocklist.dart';
 import 'comic_store.dart';
@@ -149,25 +151,14 @@ class JmClient {
     required this.repository,
     required this.source,
     ComicProxy? proxy,
-  }) {
-    final client = HttpClient();
-    client.connectionTimeout = const Duration(seconds: 12);
-    client.findProxy = (uri) {
-      final host = uri.host;
-      if (proxy == null ||
-          host == 'localhost' ||
-          host == '127.0.0.1' ||
-          host == '::1') {
-        return 'DIRECT';
-      }
-      return 'PROXY ${proxy.host}:${proxy.port}';
-    };
-    _http = client;
+  }) : _proxy = proxy {
+    _http = _openHttp();
   }
 
   final ComicStore store;
   final AppRepository repository;
   final String source;
+  final ComicProxy? _proxy;
   final List<String> _image = [];
   String _cookie = '';
   String _referer = '';
@@ -175,7 +166,25 @@ class JmClient {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   String _requestedWith = '';
-  late final HttpClient _http;
+  late HttpClient _http;
+  Future<void>? _reconnecting;
+  var _closed = false;
+
+  HttpClient _openHttp() {
+    final client = HttpClient();
+    client.connectionTimeout = const Duration(seconds: 12);
+    client.findProxy = (uri) {
+      final host = uri.host;
+      if (_proxy == null ||
+          host == 'localhost' ||
+          host == '127.0.0.1' ||
+          host == '::1') {
+        return 'DIRECT';
+      }
+      return 'PROXY ${_proxy.host}:${_proxy.port}';
+    };
+    return client;
+  }
 
   Future<List<ComicBook>> search(
     String query,
@@ -248,7 +257,10 @@ class JmClient {
     if (local != null) return local;
     final cached = await _readCache(url);
     if (cached != null) return cached;
-    final bytes = await _bytes(url);
+    final bytes = await _bytes(
+      url,
+      comicId: comicImageId(url, albumId: albumId),
+    );
     if (scrambleId <= 0) {
       await _writeCache(url, bytes);
       return bytes;
@@ -270,12 +282,19 @@ class JmClient {
     if (local != null) return local;
     final cached = await _readCache(url);
     if (cached != null) return cached;
-    final bytes = await _bytes(url);
+    final bytes = await _bytes(url, comicId: comicImageId(url));
     await _writeCache(url, bytes);
     return bytes;
   }
 
-  void close() => _http.close(force: true);
+  void close() {
+    _closed = true;
+    _http.close(force: true);
+  }
+
+  /// Drop the current HTTP connection without disposing this client.
+  @visibleForTesting
+  void debugDropConnection() => _http.close(force: true);
 
   void _remember(Map<String, dynamic> data) {
     final hosts = data['imageHosts'];
@@ -350,7 +369,63 @@ class JmClient {
         .toList();
   }
 
-  Future<Uint8List> _bytes(String url) async {
+  Future<Uint8List> _bytes(String url, {required String comicId}) async {
+    try {
+      return await _fetchBytes(url);
+    } catch (error) {
+      await _logImageFailure(url, comicId, error);
+      if (_closed) rethrow;
+      await _reconnect();
+      return _fetchBytes(url);
+    }
+  }
+
+  Future<void> _reconnect() {
+    final pending = _reconnecting;
+    if (pending != null) return pending;
+    final run = _replaceHttp();
+    _reconnecting = run;
+    return run.whenComplete(() {
+      if (identical(_reconnecting, run)) _reconnecting = null;
+    });
+  }
+
+  Future<void> _replaceHttp() async {
+    if (_closed) return;
+    final previous = _http;
+    _http = _openHttp();
+    try {
+      previous.close();
+    } catch (_) {}
+  }
+
+  Future<void> _logImageFailure(
+    String url,
+    String comicId,
+    Object error,
+  ) async {
+    final id = comicId.isNotEmpty ? comicId : comicImageId(url);
+    final message = _redact('$error');
+    DiaryService.add('[Comic] $source $id 图片失败：$message');
+    final file = File(
+      '${store.directory.parent.path}${Platform.pathSeparator}logs'
+      '${Platform.pathSeparator}app.log',
+    );
+    try {
+      await file.parent.create(recursive: true);
+      final line = jsonEncode({
+        'time': _logTime(DateTime.now()),
+        'level': 'error',
+        'event': 'comic_image_failed',
+        'source': source,
+        'comicId': id,
+        'message': message,
+      });
+      await file.writeAsString('$line\n', mode: FileMode.append, flush: true);
+    } catch (_) {}
+  }
+
+  Future<Uint8List> _fetchBytes(String url) async {
     Object? last;
     final uri = Uri.parse(url);
     final hosts = [
@@ -414,4 +489,29 @@ class JmClient {
 
   String _cachePath(String url) =>
       '${store.cache.path}${Platform.pathSeparator}${md5.convert(utf8.encode(url))}';
+}
+
+String comicImageId(String url, {int albumId = 0}) {
+  if (albumId > 0) return '$albumId';
+  final uri = Uri.tryParse(url);
+  if (uri == null) return '';
+  final parts = uri.pathSegments;
+  final photos = parts.indexOf('photos');
+  if (photos >= 0 && photos + 1 < parts.length) return parts[photos + 1];
+  final albums = parts.indexOf('albums');
+  if (albums >= 0 && albums + 1 < parts.length) {
+    return parts[albums + 1].split('_').first;
+  }
+  return '';
+}
+
+String _redact(String text) =>
+    text.replaceAll(RegExp(r'\?[^\s"]+'), '?[redacted]');
+
+String _logTime(DateTime time) {
+  final offset = time.timeZoneOffset;
+  final sign = offset.isNegative ? '-' : '+';
+  final hours = offset.inHours.abs().toString().padLeft(2, '0');
+  final minutes = (offset.inMinutes.abs() % 60).toString().padLeft(2, '0');
+  return '${time.toIso8601String()}$sign$hours:$minutes';
 }
