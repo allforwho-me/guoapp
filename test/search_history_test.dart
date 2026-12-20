@@ -86,6 +86,9 @@ class _MemoryStore extends ComicStore {
   Future<void> forgetSearch(String query) async {
     searches.remove(query);
   }
+
+  @override
+  Future<List<String>> savedTags() async => const [];
 }
 
 List<String> _historyTitles(WidgetTester tester) => [

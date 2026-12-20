@@ -73,6 +73,15 @@ class _SearchPageState extends State<SearchPage> {
     unawaited(widget.store.forgetSearch(query).catchError((Object _) {}));
   }
 
+  void _addTag(String tag) {
+    unawaited(widget.store.addSavedTag(tag).catchError((Object _) {}));
+  }
+
+  void _forgetTag(String tag) {
+    unawaited(HapticFeedback.selectionClick());
+    unawaited(widget.store.forgetSavedTag(tag).catchError((Object _) {}));
+  }
+
   void _submit(String text) {
     final query = text.trim();
     if (query.isEmpty) return;
@@ -132,6 +141,9 @@ class _SearchPageState extends State<SearchPage> {
             : null,
         recentSearches: widget.store.recentSearches,
         onForgetSearch: _forget,
+        savedTags: widget.store.savedTags,
+        onAddTag: _addTag,
+        onForgetTag: _forgetTag,
       ),
     );
     if (AppScope.of(context).television) {

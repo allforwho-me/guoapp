@@ -174,6 +174,7 @@ class ComicStore {
   File get _readerSettings =>
       File(path.join(directory.path, 'reader-settings.json'));
   File get _searches => File(path.join(directory.path, 'searches.json'));
+  File get _tags => File(path.join(directory.path, 'tags.json'));
   Directory get cache => Directory(path.join(directory.path, 'cache'));
   Directory get downloads => Directory(path.join(directory.path, 'downloads'));
 
@@ -312,6 +313,38 @@ class ComicStore {
         if (entry != query) entry,
     ];
     await _searches.writeAsString(jsonEncode(next));
+  }
+
+  Future<List<String>> savedTags() async {
+    try {
+      final data = jsonDecode(await _tags.readAsString());
+      if (data is! List) return const [];
+      return [
+        for (final item in data)
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+      ].take(40).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> addSavedTag(String text) async {
+    final tag = text.trim();
+    if (tag.isEmpty || tag.runes.length > 80) return;
+    final next = [
+      tag,
+      for (final entry in await savedTags())
+        if (normalizedSearchText(entry) != normalizedSearchText(tag)) entry,
+    ].take(40).toList();
+    await _tags.writeAsString(jsonEncode(next));
+  }
+
+  Future<void> forgetSavedTag(String tag) async {
+    final next = [
+      for (final entry in await savedTags())
+        if (entry != tag) entry,
+    ];
+    await _tags.writeAsString(jsonEncode(next));
   }
 
   List<String> _hosts(Object? value) => [

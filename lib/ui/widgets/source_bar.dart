@@ -15,6 +15,9 @@ class SourceBar extends StatelessWidget {
     this.searchController,
     this.recentSearches = const [],
     this.onForgetSearch,
+    this.savedTags = const [],
+    this.onAddTag,
+    this.onForgetTag,
     this.televisionLeading,
     this.leading = const [],
     this.actions = const [],
@@ -27,6 +30,9 @@ class SourceBar extends StatelessWidget {
   final TextEditingController? searchController;
   final List<String> recentSearches;
   final ValueChanged<String>? onForgetSearch;
+  final List<String> savedTags;
+  final ValueChanged<String>? onAddTag;
+  final ValueChanged<String>? onForgetTag;
   final Widget? televisionLeading;
   final List<Widget> actions;
 
@@ -64,6 +70,9 @@ class SourceBar extends StatelessWidget {
             recentSearches: recentSearches,
             onSubmitted: onSearchSubmitted,
             onForgetSearch: onForgetSearch,
+            savedTags: savedTags,
+            onAddTag: onAddTag,
+            onForgetTag: onForgetTag,
           ),
           const SizedBox(width: 4),
           ...actions,

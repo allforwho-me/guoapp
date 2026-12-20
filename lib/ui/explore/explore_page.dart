@@ -252,6 +252,12 @@ class ExplorePageState extends State<ExplorePage> {
                     onForgetSearch: (query) => widget.store
                         .forgetSearch(query)
                         .catchError((Object _) {}),
+                    savedTags: widget.store.savedTags,
+                    onAddTag: (tag) =>
+                        widget.store.addSavedTag(tag).catchError((Object _) {}),
+                    onForgetTag: (tag) => widget.store
+                        .forgetSavedTag(tag)
+                        .catchError((Object _) {}),
                     onSwitchSource: (anchor) =>
                         pickSource(anchor, widget.store),
                     onOpenSearch: () =>

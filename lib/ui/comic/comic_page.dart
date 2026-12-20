@@ -420,6 +420,9 @@ class _ComicPageState extends State<ComicPage> {
               recentSearches: _comic.recentSearches,
               onSubmitted: _submit,
               onForgetSearch: (query) => unawaited(_comic.forgetSearch(query)),
+              savedTags: _comic.savedTags,
+              onAddTag: (tag) => unawaited(_comic.addSavedTag(tag)),
+              onForgetTag: (tag) => unawaited(_comic.forgetSavedTag(tag)),
             ),
           ),
           if (_shelf == 'browse' && _comic.groups.isNotEmpty)

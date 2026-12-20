@@ -195,6 +195,7 @@ class LocalStore extends ChangeNotifier {
             {},
           ),
           'recentSearches': decoded<List>(text(key('recentSearches', id)), []),
+          'savedTags': decoded<List>(text(key('savedTags', id)), []),
         },
       });
     }
@@ -593,6 +594,37 @@ class LocalStore extends ChangeNotifier {
   Future<void> forgetSearch(String query) => _userSetting('recentSearches', [
     for (final entry in recentSearches)
       if (entry != query) entry,
+  ]);
+
+  List<String> get savedTags {
+    if (locked) return const [];
+    return _list(
+      _userSettings['savedTags'],
+    ).whereType<String>().take(40).toList();
+  }
+
+  Future<void> addSavedTag(String text) {
+    final tag = text.trim();
+    if (tag.isEmpty || tag.runes.length > 80) return Future.value();
+    final epoch = _epoch;
+    return _queue(() async {
+      if (locked || epoch != _epoch) return;
+      final entries = [
+        tag,
+        ...savedTags.where(
+          (entry) => normalizedSearchText(entry) != normalizedSearchText(tag),
+        ),
+      ].take(40).toList();
+      final settings = {..._userSettings, 'savedTags': entries};
+      await _write(_userFile(_current, 'settings'), settings);
+      _userSettings = settings;
+      _notify();
+    });
+  }
+
+  Future<void> forgetSavedTag(String tag) => _userSetting('savedTags', [
+    for (final entry in savedTags)
+      if (entry != tag) entry,
   ]);
 
   Future<void> setForceLogin(bool value) => _queue(() async {
@@ -1057,6 +1089,7 @@ class LocalStore extends ChangeNotifier {
         'playback': _map(settings['playback']),
         'downloadPreferences': _map(settings['downloadPreferences']),
         'recentSearches': _list(settings['recentSearches']),
+        'savedTags': _list(settings['savedTags']),
       };
     }
     final content = jsonEncode({
@@ -1186,6 +1219,11 @@ class LocalStore extends ChangeNotifier {
           )) {
         throw const FormatException('备份搜索记录无效');
       }
+      final tags = library['savedTags'] as List? ?? [];
+      if (tags.length > 40 ||
+          tags.any((value) => value is! String || value.runes.length > 80)) {
+        throw const FormatException('备份收藏标签无效');
+      }
     }
     return data;
   }
@@ -1232,6 +1270,7 @@ class LocalStore extends ChangeNotifier {
           'playback': library['playback'] ?? {},
           'downloadPreferences': library['downloadPreferences'] ?? {},
           'recentSearches': library['recentSearches'] ?? [],
+          'savedTags': library['savedTags'] ?? [],
         },
       });
     }
