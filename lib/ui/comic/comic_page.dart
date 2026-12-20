@@ -12,7 +12,7 @@ import '../shell/app_shell.dart';
 import '../widgets/category_tabs.dart';
 import '../widgets/choice_panel.dart';
 import '../widgets/page_header.dart';
-import '../widgets/search_field.dart';
+import '../widgets/recent_search_field.dart';
 import '../widgets/status_view.dart';
 import 'comic_context.dart';
 import 'comic_detail_page.dart';
@@ -163,8 +163,7 @@ class _ComicPageState extends State<ComicPage> {
       title: '全部分类',
       options: [
         const ChoiceOption('', '全部'),
-        for (final group in _comic.groups)
-          ChoiceOption(group.id, group.name),
+        for (final group in _comic.groups) ChoiceOption(group.id, group.name),
       ],
       selected: _groupId,
       grid: ChoiceGrid.categories,
@@ -220,12 +219,7 @@ class _ComicPageState extends State<ComicPage> {
         });
         return;
       }
-      final books = await client.search(
-        query,
-        1,
-        order: order,
-        group: group,
-      );
+      final books = await client.search(query, 1, order: order, group: group);
       if (!mounted || generation != _generation || _comic.sourceId != source) {
         return;
       }
@@ -313,7 +307,9 @@ class _ComicPageState extends State<ComicPage> {
 
   void _submit(String value) {
     _query = value.trim();
+    _search.text = _query;
     _shelf = 'browse';
+    if (_query.isNotEmpty) unawaited(_comic.rememberSearch(_query));
     unawaited(_reload());
   }
 
@@ -330,6 +326,7 @@ class _ComicPageState extends State<ComicPage> {
     _shelf = 'browse';
     _query = tag;
     _search.text = tag;
+    unawaited(_comic.rememberSearch(tag));
     unawaited(_reload());
   }
 
@@ -417,10 +414,12 @@ class _ComicPageState extends State<ComicPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: SearchField(
+            child: RecentSearchField(
               controller: _search,
               hint: _scope == 'tag' ? '搜索标签' : '搜索书名或标签',
+              recentSearches: _comic.recentSearches,
               onSubmitted: _submit,
+              onForgetSearch: (query) => unawaited(_comic.forgetSearch(query)),
             ),
           ),
           if (_shelf == 'browse' && _comic.groups.isNotEmpty)

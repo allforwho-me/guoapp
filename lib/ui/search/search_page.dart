@@ -16,7 +16,7 @@ import '../widgets/drama_grid.dart';
 import '../widgets/follow_button.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/motion/motion_widgets.dart';
-import '../widgets/search_field.dart';
+import '../widgets/recent_search_field.dart';
 import '../widgets/status_view.dart';
 
 class SearchPage extends StatefulWidget {
@@ -117,17 +117,22 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final field = SearchField(
-      hint: '在 ${widget.source.name} 中搜索',
-      controller: _controller,
-      focusNode: _focus,
-      autofocus: widget.query.isEmpty,
-      onChanged: _changed,
-      onSubmitted: _submit,
-      letterKeyboard: widget.store.televisionKeyboard,
-      matches: widget.source.searchSuggestions
-          ? (query) => _repository.suggestions(widget.source.id, query)
-          : null,
+    final field = ListenableBuilder(
+      listenable: widget.store,
+      builder: (context, _) => RecentSearchField(
+        hint: '在 ${widget.source.name} 中搜索',
+        controller: _controller,
+        focusNode: _focus,
+        autofocus: widget.query.isEmpty,
+        onChanged: _changed,
+        onSubmitted: _submit,
+        letterKeyboard: widget.store.televisionKeyboard,
+        matches: widget.source.searchSuggestions
+            ? (query) => _repository.suggestions(widget.source.id, query)
+            : null,
+        recentSearches: widget.store.recentSearches,
+        onForgetSearch: _forget,
+      ),
     );
     if (AppScope.of(context).television) {
       return Scaffold(

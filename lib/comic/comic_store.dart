@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+import '../catalog_sort.dart';
+
 class ComicProgress {
   const ComicProgress({
     required this.albumId,
@@ -171,6 +173,7 @@ class ComicStore {
   File get _selected => File(path.join(directory.path, 'selected.json'));
   File get _readerSettings =>
       File(path.join(directory.path, 'reader-settings.json'));
+  File get _searches => File(path.join(directory.path, 'searches.json'));
   Directory get cache => Directory(path.join(directory.path, 'cache'));
   Directory get downloads => Directory(path.join(directory.path, 'downloads'));
 
@@ -277,6 +280,38 @@ class ComicStore {
 
   Future<void> saveReaderSettings(ReaderSettings settings) async {
     await _readerSettings.writeAsString(jsonEncode(settings.toJson()));
+  }
+
+  Future<List<String>> recentSearches() async {
+    try {
+      final data = jsonDecode(await _searches.readAsString());
+      if (data is! List) return const [];
+      return [
+        for (final item in data)
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+      ].take(20).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> rememberSearch(String text) async {
+    final query = text.trim();
+    if (query.isEmpty || query.runes.length > 80) return;
+    final next = [
+      query,
+      for (final entry in await recentSearches())
+        if (normalizedSearchText(entry) != normalizedSearchText(query)) entry,
+    ].take(20).toList();
+    await _searches.writeAsString(jsonEncode(next));
+  }
+
+  Future<void> forgetSearch(String query) async {
+    final next = [
+      for (final entry in await recentSearches())
+        if (entry != query) entry,
+    ];
+    await _searches.writeAsString(jsonEncode(next));
   }
 
   List<String> _hosts(Object? value) => [

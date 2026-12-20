@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-21 01:44（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/comic/comic_store.dart、lib/comic/comic_controller.dart、lib/ui/comic/comic_page.dart、lib/ui/search/search_page.dart、lib/ui/widgets/source_bar.dart、lib/ui/widgets/recent_search_field.dart、test/search_history_test.dart、test/comic_page_source_test.dart、test/comic_sort_order_test.dart、test/comic_source_button_test.dart、test/comic_download_background_test.dart、CHANGELOG-HANDOFF.md。新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 E423811D58C9C4F223B9A2B28588DFF6B1EECDB649B82A10356C0F3B10A2D778。旧界面备份为 data\app.so.bak-20261221-014333。
+- 改了什么: 漫画搜索会记下每次搜索，存在 userdata 的 comic\searches.json，重启后还在。点漫画搜索框或视频搜索框，会按最近在前的顺序在框下列出之前的搜索。视频原来的最近搜索继续用，点搜索页的框也会列出。已有漫画测试的内存仓库补了空的搜索记录，避免再去读真实文件。
+- 为什么: 用户要求保留每次搜索记录，点击搜索框后按顺序列出之前的搜索，漫画和视频都要有，并且重启后还在。
+- 怎么验证: `flutter test test/search_history_test.dart test/comic_page_source_test.dart test/comic_sort_order_test.dart test/comic_source_button_test.dart test/comic_download_background_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里先搜甲再搜乙，点漫画搜索框后依次出现乙、甲；关掉再打开仓库后顺序还在。视频搜索框和搜索页点开后依次出现丁、丙和夏、春。`flutter build windows --release --no-pub` 成功，两份 app.so 哈希一致。
+- 未完成: 小果影视进程还在运行，要完全退出再打开才会用上新界面。没有在窗口里亲手点搜索框。没有推送到 GitHub。
+
 ### 2026-12-21 01:20（北京时间）
 
 - 修改方: Cursor

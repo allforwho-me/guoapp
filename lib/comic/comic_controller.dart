@@ -80,6 +80,7 @@ class ComicController extends ChangeNotifier {
   List<ComicGroup> _groups = const [];
   List<ComicFavorite> _favorites = const [];
   List<ComicProgress> _progress = const [];
+  List<String> _recentSearches = const [];
 
   ComicStatus get status => _status;
   JmClient? get client => _client;
@@ -93,6 +94,8 @@ class ComicController extends ChangeNotifier {
   }
 
   List<ComicSite> get sites => _sites;
+
+  List<String> get recentSearches => _recentSearches;
 
   /// 站源列表已经读过（含「一个都没有」）。设置还在读时，这个值可以先为 true。
   bool get sitesKnown => _sitesKnown;
@@ -264,6 +267,28 @@ class ComicController extends ChangeNotifier {
     if (_disposed) return;
     _favorites = favorites;
     _progress = progress;
+    _recentSearches = await store.recentSearches();
+    if (_disposed) return;
+    _notify();
+  }
+
+  Future<void> rememberSearch(String text) async {
+    final store = _store;
+    if (_disposed || store == null) return;
+    await store.rememberSearch(text);
+    if (_disposed) return;
+    _recentSearches = await store.recentSearches();
+    if (_disposed) return;
+    _notify();
+  }
+
+  Future<void> forgetSearch(String query) async {
+    final store = _store;
+    if (_disposed || store == null) return;
+    await store.forgetSearch(query);
+    if (_disposed) return;
+    _recentSearches = await store.recentSearches();
+    if (_disposed) return;
     _notify();
   }
 
@@ -366,9 +391,11 @@ class ComicController extends ChangeNotifier {
     );
     final favorites = await store.favorites();
     final progress = await store.progress();
+    final searches = await store.recentSearches();
     if (_disposed) return;
     _favorites = favorites;
     _progress = progress;
+    _recentSearches = searches;
     _status = ComicStatus.ready;
     _notify();
   }

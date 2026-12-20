@@ -73,6 +73,9 @@ class _MemoryStore extends ComicStore {
 
   @override
   Future<List<ComicProgress>> progress() async => const [];
+
+  @override
+  Future<List<String>> recentSearches() async => const [];
 }
 
 void main() {
