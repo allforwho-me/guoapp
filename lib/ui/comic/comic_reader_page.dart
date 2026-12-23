@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
 import '../../comic/reader_paging.dart';
+import '../app_scope.dart';
 import 'comic_download_dialog.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/status_view.dart';
@@ -573,7 +574,9 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
         onFitMode: (mode) => setState(() => _fitMode = mode),
         onBackground: (color) => setState(() => _background = color),
         onBrightness: (value) => setState(() => _brightness = value),
-        onToggleFavorite: _toggleFavorite,
+        onToggleFavorite: AppScope.followComicAllowedOf(context)
+            ? _toggleFavorite
+            : null,
       ),
     ).then((_) {
       _saveSettings();
@@ -655,13 +658,14 @@ class _ComicReaderPageState extends State<ComicReaderPage> {
                   onPressed: () => _openSibling(1),
                   icon: const Icon(Icons.skip_next_rounded),
                 ),
-                IconButton(
-                  tooltip: '下载这一话',
-                  onPressed: _loading || widget.localLibrary != null
-                      ? null
-                      : () => unawaited(_downloadChapter()),
-                  icon: const Icon(Icons.download_rounded),
-                ),
+                if (AppScope.followComicAllowedOf(context))
+                  IconButton(
+                    tooltip: '下载这一话',
+                    onPressed: _loading || widget.localLibrary != null
+                        ? null
+                        : () => unawaited(_downloadChapter()),
+                    icon: const Icon(Icons.download_rounded),
+                  ),
                 IconButton(
                   tooltip: '阅读设置',
                   onPressed: _openSettings,
@@ -867,7 +871,7 @@ class _SettingsSheet extends StatefulWidget {
   final ValueChanged<ComicFitMode> onFitMode;
   final ValueChanged<Color> onBackground;
   final ValueChanged<double> onBrightness;
-  final Future<bool> Function() onToggleFavorite;
+  final Future<bool> Function()? onToggleFavorite;
 
   @override
   State<_SettingsSheet> createState() => _SettingsSheetState();
@@ -893,10 +897,11 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   }
 
   Future<void> _toggleFavorite() async {
-    if (_toggling) return;
+    final toggle = widget.onToggleFavorite;
+    if (_toggling || toggle == null) return;
     setState(() => _toggling = true);
     try {
-      final on = await widget.onToggleFavorite();
+      final on = await toggle();
       if (mounted) setState(() => _isFavorite = on);
     } finally {
       if (mounted) setState(() => _toggling = false);
@@ -924,23 +929,24 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                     ),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: _toggling ? null : _toggleFavorite,
-                  icon: Icon(
-                    _isFavorite
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    size: 20,
-                    color: _isFavorite ? Colors.redAccent : _textColor,
-                  ),
-                  label: Text(
-                    _isFavorite ? '已收藏' : '收藏',
-                    style: TextStyle(
+                if (widget.onToggleFavorite != null)
+                  TextButton.icon(
+                    onPressed: _toggling ? null : _toggleFavorite,
+                    icon: Icon(
+                      _isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      size: 20,
                       color: _isFavorite ? Colors.redAccent : _textColor,
-                      fontSize: 14,
+                    ),
+                    label: Text(
+                      _isFavorite ? '已收藏' : '收藏',
+                      style: TextStyle(
+                        color: _isFavorite ? Colors.redAccent : _textColor,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 16),

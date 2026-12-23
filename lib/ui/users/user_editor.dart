@@ -28,6 +28,8 @@ class _UserEditorState extends State<UserEditor> {
       for (final site in SourceSite.values) site.id,
   };
   late var _download = widget.profile?.download ?? true;
+  late var _comic = widget.profile?.comic ?? true;
+  late var _followComic = widget.profile?.followComic ?? true;
   var _clearPin = false;
   var _busy = false;
   String? _error;
@@ -71,6 +73,8 @@ class _UserEditorState extends State<UserEditor> {
       name: _name.text,
       sources: _sources.toList(),
       download: _download,
+      comic: _comic,
+      followComic: _followComic,
       pin: _clearPin
           ? ''
           : _pin.text.isEmpty
@@ -275,6 +279,23 @@ class _UserEditorState extends State<UserEditor> {
                 subtitle: '可下载和管理本机视频；关闭后仅在线观看，下载入口置灰',
                 value: _download,
                 onChanged: (value) => setState(() => _download = value),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GroupCard(
+            children: [
+              SwitchTile(
+                title: '允许漫画',
+                subtitle: '可浏览漫画站源；关闭后漫画入口隐藏',
+                value: _comic,
+                onChanged: (value) => setState(() => _comic = value),
+              ),
+              SwitchTile(
+                title: '允许追漫',
+                subtitle: '可查看漫画收藏和已下载；关闭后追漫入口隐藏',
+                value: _followComic,
+                onChanged: (value) => setState(() => _followComic = value),
               ),
             ],
           ),

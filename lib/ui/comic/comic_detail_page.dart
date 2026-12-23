@@ -7,6 +7,7 @@ import '../../comic/blocklist.dart';
 import '../../comic/comic_download.dart';
 import '../../comic/comic_store.dart';
 import '../../comic/jm_client.dart';
+import '../app_scope.dart';
 import '../shell/app_shell.dart';
 import '../widgets/status_view.dart';
 import 'comic_download_dialog.dart';
@@ -74,13 +75,14 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       appBar: AppBar(
         title: Text(widget.book.title, maxLines: 1),
         actions: [
-          IconButton(
-            tooltip: _saved ? '取消收藏' : '收藏',
-            onPressed: () => unawaited(_toggle(widget.book)),
-            icon: Icon(
-              _saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+          if (AppScope.followComicAllowedOf(context))
+            IconButton(
+              tooltip: _saved ? '取消收藏' : '收藏',
+              onPressed: () => unawaited(_toggle(widget.book)),
+              icon: Icon(
+                _saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+              ),
             ),
-          ),
         ],
       ),
       body: FutureBuilder<ComicBook>(
@@ -121,8 +123,12 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                   book: book,
                   tags: tags,
                   saved: _saved,
-                  onFavorite: () => unawaited(_toggle(book)),
-                  onDownload: widget.saved == null
+                  onFavorite: AppScope.followComicAllowedOf(context)
+                      ? () => unawaited(_toggle(book))
+                      : null,
+                  onDownload:
+                      widget.saved == null &&
+                          AppScope.followComicAllowedOf(context)
                       ? () => unawaited(
                           showComicDownload(
                             context,
@@ -131,7 +137,9 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
                           ),
                         )
                       : null,
-                  onDelete: widget.saved == null
+                  onDelete:
+                      widget.saved == null ||
+                          !AppScope.followComicAllowedOf(context)
                       ? null
                       : () => unawaited(_deleteSaved()),
                   onTag: (tag) => Navigator.of(context).pop(tag),
@@ -209,7 +217,7 @@ class _Heading extends StatelessWidget {
   final ComicBook book;
   final List<String> tags;
   final bool saved;
-  final VoidCallback onFavorite;
+  final VoidCallback? onFavorite;
   final VoidCallback? onDownload;
   final VoidCallback? onDelete;
   final ValueChanged<String> onTag;
@@ -251,15 +259,16 @@ class _Heading extends StatelessWidget {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        FilledButton.tonalIcon(
-                          onPressed: onFavorite,
-                          icon: Icon(
-                            saved
-                                ? Icons.bookmark_rounded
-                                : Icons.bookmark_border_rounded,
+                        if (onFavorite != null)
+                          FilledButton.tonalIcon(
+                            onPressed: onFavorite,
+                            icon: Icon(
+                              saved
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                            ),
+                            label: Text(saved ? '已收藏' : '收藏'),
                           ),
-                          label: Text(saved ? '已收藏' : '收藏'),
-                        ),
                         if (onDownload != null)
                           FilledButton.tonalIcon(
                             onPressed: onDownload,

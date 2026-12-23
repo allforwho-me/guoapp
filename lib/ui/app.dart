@@ -356,6 +356,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
               formFactor: formFactor,
               systemColorAvailable: _systemColor != null,
               version: widget.version,
+              store: store,
               child: ComicContext(
                 controller: comic,
                 child: CoverBlurScope(

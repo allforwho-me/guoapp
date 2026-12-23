@@ -197,11 +197,9 @@ class AppShellState extends State<AppShell> {
       if (switch (tab) {
         AppTab.history =>
           widget.store.historyTab && !AppScope.of(context).television,
-        AppTab.explore ||
-        AppTab.comic ||
-        AppTab.favoriteComic ||
-        AppTab.follow ||
-        AppTab.mine => true,
+        AppTab.comic => widget.store.canComic,
+        AppTab.favoriteComic => widget.store.canFollowComic,
+        AppTab.explore || AppTab.follow || AppTab.mine => true,
       })
         tab,
   ];
@@ -314,7 +312,8 @@ class AppShellState extends State<AppShell> {
     AppTab.comic => const ComicPage(),
     AppTab.favoriteComic => FavoriteComicPage(
       active: _tab == AppTab.favoriteComic,
-      onBrowse: () => _select(AppTab.comic),
+      onBrowse: () =>
+          _select(widget.store.canComic ? AppTab.comic : AppTab.explore),
     ),
     AppTab.follow => FollowPage(
       store: widget.store,

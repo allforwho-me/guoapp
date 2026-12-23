@@ -472,9 +472,10 @@ class _ComicPageState extends State<ComicPage> {
                         if (_shelf == 'browse') unawaited(_reload());
                       },
                     ),
-                  for (final item in const [
+                  for (final item in [
                     ('浏览', 'browse'),
-                    ('收藏', 'favorite'),
+                    if (AppScope.followComicAllowedOf(context))
+                      ('收藏', 'favorite'),
                   ])
                     ChoiceChip(
                       label: Text(item.$1),
@@ -544,7 +545,9 @@ class _ComicPageState extends State<ComicPage> {
     if (_message != null && _books.isEmpty && _shelf == 'browse') {
       return StatusView(icon: Icons.block_rounded, title: _message!);
     }
-    if (_shelf == 'favorite') return _favoriteBody(client);
+    if (_shelf == 'favorite' && AppScope.followComicAllowedOf(context)) {
+      return _favoriteBody(client);
+    }
     if (_books.isEmpty) {
       return const StatusView(icon: Icons.menu_book_outlined, title: '没有找到漫画');
     }
@@ -578,7 +581,9 @@ class _ComicPageState extends State<ComicPage> {
                     client: client,
                     saved: _favoriteIds.contains(book.id),
                     onOpen: () => unawaited(_openBook(book)),
-                    onFavorite: () => unawaited(_toggleFavorite(book)),
+                    onFavorite: AppScope.followComicAllowedOf(context)
+                        ? () => unawaited(_toggleFavorite(book))
+                        : null,
                     onTag: _searchTag,
                   );
                 }, childCount: _books.length + (_more ? 1 : 0)),
@@ -628,7 +633,9 @@ class _ComicPageState extends State<ComicPage> {
               client: client,
               saved: true,
               onOpen: () => unawaited(_openBook(book)),
-              onFavorite: () => unawaited(_toggleFavorite(book)),
+              onFavorite: AppScope.followComicAllowedOf(context)
+                  ? () => unawaited(_toggleFavorite(book))
+                  : null,
               onTag: _searchTag,
             );
           },
@@ -701,7 +708,7 @@ class _Card extends StatelessWidget {
   final JmClient client;
   final bool saved;
   final VoidCallback onOpen;
-  final VoidCallback onFavorite;
+  final VoidCallback? onFavorite;
   final ValueChanged<String> onTag;
 
   @override
@@ -731,28 +738,29 @@ class _Card extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(
-                top: 4,
-                right: 4,
-                child: Material(
-                  color: Colors.black45,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onFavorite,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        saved
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        color: Colors.white,
-                        size: 18,
+              if (onFavorite != null)
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Material(
+                    color: Colors.black45,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onFavorite,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          saved
+                              ? Icons.bookmark_rounded
+                              : Icons.bookmark_border_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

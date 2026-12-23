@@ -880,7 +880,13 @@ class NativeRepository extends AppRepository {
     String query = '',
     String category = '',
     String source = 'jmcomic',
-  }) {
+  }) async {
+    if (access != null &&
+        !access!.locked &&
+        !access!.canComic &&
+        !access!.canFollowComic) {
+      throw AppFailure('当前用户没有此操作权限');
+    }
     return _call({
       'action': 'comicInvoke',
       'command': command,

@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-23 19:21（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/local_profiles.dart、lib/local_store.dart、lib/core_bridge.dart、lib/ui/app.dart、lib/ui/app_scope.dart、lib/ui/users/user_editor.dart、lib/ui/users/users_view.dart、lib/ui/shell/app_shell.dart、lib/ui/comic/comic_page.dart、lib/ui/comic/comic_detail_page.dart、lib/ui/comic/comic_reader_page.dart、lib/ui/history/history_page.dart、test/comic_permission_test.dart、CHANGELOG-HANDOFF.md
+- 改了什么: 编辑普通用户时增加「允许漫画」和「允许追漫」，做法和原来的站源、下载开关一样。关掉漫画后，该用户看不到漫画站源和漫画记录。关掉追漫后，看不到收藏和已下载，也不能收藏或下载漫画。旧用户没有这两项时仍默认开放。没有改红果账号里已有的收藏、下载或其它资料。
+- 为什么: 管理员从自己切到红果时，原先不能选择是否让红果查看漫画站源和收藏、下载内容。
+- 怎么验证: `flutter test test/comic_permission_test.dart test/local_store_access_test.dart test/local_store_test.dart test/comic_page_source_test.dart test/core_bridge_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里旧用户仍可看漫画和追漫；关掉红果的两项后切换过去不能看漫画接口，重启后仍然关闭；编辑页能关掉这两项并保存。
+- 未完成: 提交时还没换上新界面。没有推送到 GitHub。没有改红果账号的数据。
+
 ### 2026-12-21 03:14（北京时间）
 
 - 修改方: Cursor

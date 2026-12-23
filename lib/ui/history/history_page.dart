@@ -151,7 +151,7 @@ class _HistoryPageState extends State<HistoryPage> {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.store, _query]),
       builder: (context, _) {
-        if (_showComic) return _comicScaffold(comic);
+        if (_showComic && widget.store.canComic) return _comicScaffold(comic);
         final history = widget.store.history;
         final sources = watchedSources(history);
         final source = sources.any((site) => site.id == _source) ? _source : '';
@@ -330,26 +330,28 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
-  Widget _segment() => SegmentedButton<bool>(
-    segments: const [
-      ButtonSegment(
-        value: false,
-        label: Text('影视'),
-        icon: Icon(Icons.movie_outlined),
-      ),
-      ButtonSegment(
-        value: true,
-        label: Text('漫画'),
-        icon: Icon(Icons.menu_book_outlined),
-      ),
-    ],
-    selected: {_showComic},
-    showSelectedIcon: false,
-    onSelectionChanged: (selection) => setState(() {
-      _showComic = selection.first;
-      _selection = null;
-    }),
-  );
+  Widget _segment() => !widget.store.canComic
+      ? const SizedBox.shrink()
+      : SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(
+              value: false,
+              label: Text('影视'),
+              icon: Icon(Icons.movie_outlined),
+            ),
+            ButtonSegment(
+              value: true,
+              label: Text('漫画'),
+              icon: Icon(Icons.menu_book_outlined),
+            ),
+          ],
+          selected: {_showComic},
+          showSelectedIcon: false,
+          onSelectionChanged: (selection) => setState(() {
+            _showComic = selection.first;
+            _selection = null;
+          }),
+        );
 
   Widget _comicSearch({double height = 40, FocusNode? focusNode}) =>
       SearchField(
@@ -510,10 +512,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget _phoneComic(List<ComicProgress> progress, Widget body) => Scaffold(
     appBar: widget.root
         ? null
-        : AppBar(
-            title: const Text('漫画记录'),
-            actions: _comicActions(progress),
-          ),
+        : AppBar(title: const Text('漫画记录'), actions: _comicActions(progress)),
     body: SafeArea(
       top: widget.root,
       bottom: false,

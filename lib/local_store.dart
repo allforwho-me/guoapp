@@ -345,6 +345,8 @@ class LocalStore extends ChangeNotifier {
   }
 
   bool get canDownload => !locked && (profile.admin || profile.download);
+  bool get canComic => !locked && (profile.admin || profile.comic);
+  bool get canFollowComic => !locked && (profile.admin || profile.followComic);
   bool get adminProtected =>
       _profiles.firstWhere((profile) => profile.admin).protected;
 
@@ -996,6 +998,8 @@ class LocalStore extends ChangeNotifier {
     required String name,
     required List<String> sources,
     required bool download,
+    bool comic = true,
+    bool followComic = true,
     String? pin,
   }) => _queue(() async {
     _requireAdmin();
@@ -1038,6 +1042,8 @@ class LocalStore extends ChangeNotifier {
       admin: targetId == 'default',
       sources: sources.toSet().toList(),
       download: download,
+      comic: targetId == 'default' || comic,
+      followComic: targetId == 'default' || followComic,
       salt: salt,
       pinHash: hash,
     );
