@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-26 15:33（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/window_on_top.dart、lib/ui/player/player_on_top_button.dart、lib/ui/player/player_surface.dart、test/player_on_top_test.dart、CHANGELOG-HANDOFF.md
+- 改了什么: 桌面视频播放界面底部控制栏、全屏按钮左侧增加「置于顶部」。打开后窗口保持在其他窗口上方，关掉后恢复普通叠放。选择写入原来的 windowOnTop，和设置里的「窗口置顶」共用，重启后仍然生效。
+- 为什么: 用户在玩游戏时，点游戏界面会把视频窗口盖到下面，需要在播放界面直接开关置顶。
+- 怎么验证: `flutter test test/player_on_top_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里点「置于顶部」后窗口置顶并写入偏好，重新读取后仍保持打开，再点「取消置顶」后关闭。
+- 未完成: 提交时还没换上新界面。没有在窗口里一边玩游戏一边点这个按钮。没有推送到 GitHub。
+
 ### 2026-12-23 19:25（北京时间）
 
 - 修改方: Cursor

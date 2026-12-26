@@ -19,6 +19,7 @@ import 'fade_presence.dart';
 import 'playback_handle.dart';
 import 'playback_sheets.dart';
 import 'player_lock.dart';
+import 'player_on_top_button.dart';
 import 'player_status.dart';
 import 'player_video.dart';
 import 'swipe_controls.dart';
@@ -731,7 +732,12 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final speed = '${_session.speed}x';
-    var room = width - _iconSlot * 4 - 8 - _textWidth(clock, clockStyle);
+    final showOnTop = PlayerOnTopButton.available;
+    var room =
+        width -
+        _iconSlot * (showOnTop ? 5 : 4) -
+        8 -
+        _textWidth(clock, clockStyle);
     bool fits(double slot) {
       if (room < slot) {
         room = 0;
@@ -851,6 +857,7 @@ class _PlayerSurfaceState extends State<PlayerSurface> {
             widget.onWide,
             color: widget.wide ? colors.primary : null,
           ),
+        if (showOnTop) const PlayerOnTopButton(),
         _icon(
           widget.fullscreen
               ? Icons.fullscreen_exit_rounded
