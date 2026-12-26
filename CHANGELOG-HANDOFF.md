@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-26 16:22（北京时间）
+
+- 修改方: Cursor
+- 文件: 新界面 app.so 已换进 data\app.so 和 updater\tag-filter\build\app.so，SHA256 为 089734F1F8678BBEC11C335F194ADEECA772637638E3BD0D78BF79A5C5663A42。图标字体已换进 data\flutter_assets\fonts\MaterialIcons-Regular.otf，SHA256 为 7217A4A30369BA71F9D475ECACC2DD0C15CE9130700A6ECAE786EA6628A2361A。旧文件备份后缀为 bak-20261226-162243。
+- 改了什么: 把带可见图钉的播放界面装进正在使用的小果影视，并换上含空心、实心图钉字形的图标字体。源码没有再改。
+- 为什么: 只换 app.so 时，旧字体没有图钉字形，按钮位置在、图标画不出来。
+- 怎么验证: `flutter build windows --release --no-pub` 成功。两份 app.so 哈希一致。安装后的字体里能查到 push_pin_outlined 和 push_pin_rounded。
+- 未完成: 若小果影视已经打开，要完全退出再打开才会用上新界面和字体。没有在窗口里再看一眼图钉。没有推送到 GitHub。
+
 ### 2026-12-26 16:21（北京时间）
 
 - 修改方: Cursor
@@ -17,7 +26,7 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 - 改了什么: 播放界面置顶按钮改成和其他播控一样的白色图钉，打开后换成实心图钉并用主题色。关闭时是空心图钉。按钮仍在全屏左侧，开关和保存方式不变。
 - 为什么: 用户确认按钮在全屏左边，悬停能看到提示，但没有图标。安装目录里的 MaterialIcons 字体还是 12 月 4 日那份，里面没有图钉字形。上次只换了 app.so，没有换字体，所以图标画不出来。
 - 怎么验证: `flutter test test/player_on_top_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里关闭时是白色空心图钉，打开后是主题色实心图钉，重启后仍保持。
-- 未完成: 提交时还没换上新界面和字体。没有推送到 GitHub。
+- 未完成: 提交时还没换上新界面和字体。新界面和字体已在 16:22 那条记录里换上。没有推送到 GitHub。
 
 ### 2026-12-26 15:37（北京时间）
 
