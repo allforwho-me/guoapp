@@ -10,6 +10,15 @@ Cursor 和 WorkBuddy 改这个仓库时，都遵守下面三条。
 
 ## 记录
 
+### 2026-12-26 16:21（北京时间）
+
+- 修改方: Cursor
+- 文件: lib/ui/player/player_on_top_button.dart、test/player_on_top_test.dart、CHANGELOG-HANDOFF.md
+- 改了什么: 播放界面置顶按钮改成和其他播控一样的白色图钉，打开后换成实心图钉并用主题色。关闭时是空心图钉。按钮仍在全屏左侧，开关和保存方式不变。
+- 为什么: 用户确认按钮在全屏左边，悬停能看到提示，但没有图标。安装目录里的 MaterialIcons 字体还是 12 月 4 日那份，里面没有图钉字形。上次只换了 app.so，没有换字体，所以图标画不出来。
+- 怎么验证: `flutter test test/player_on_top_test.dart --dart-define=DISABLE_REMOTE_IMAGES=true` 通过。测试里关闭时是白色空心图钉，打开后是主题色实心图钉，重启后仍保持。
+- 未完成: 提交时还没换上新界面和字体。没有推送到 GitHub。
+
 ### 2026-12-26 15:37（北京时间）
 
 - 修改方: Cursor
